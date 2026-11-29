@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@e2e-dev/web':
-        specifier: ^0.16.1
-        version: 0.16.1(@e2e-dev/core@0.24.0(ai@7.0.173(zod@4.6.7)))(e2e@0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7)))
+        specifier: ^0.17.0
+        version: 0.17.0(@e2e-dev/core@0.25.0(ai@7.0.173(zod@4.6.7)))(e2e@0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7)))
       e2e:
         specifier: ^0.24.0
         version: 0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7))
@@ -247,13 +247,22 @@ packages:
       ai:
         optional: true
 
-  '@e2e-dev/web@0.16.1':
-    resolution: {integrity: sha512-mWSzyWSNcoqOiy6BEaXOTe8rufCz6T+NyYkJej5JOz6yy3vcnG13wEwHgl7Kdw5rv8yUbSLqbuDBRVBBtkvqIA==}
+  '@e2e-dev/core@0.25.0':
+    resolution: {integrity: sha512-tYkNi4AauMKlZ8i6QqC0te+TknjeAEqNYPFjv0HdbSeBvFmiUhZE6pztSOKwelW028d7LQ+V7tEmHDbp7HKpvQ==}
+    engines: {node: ^22.22.3 || >=24.8.0}
+    peerDependencies:
+      ai: ^7.0.0
+    peerDependenciesMeta:
+      ai:
+        optional: true
+
+  '@e2e-dev/web@0.17.0':
+    resolution: {integrity: sha512-Y/KFh3yI5o4F9lZYBGTPq6gryAnqifl22/jvszInxKk5RwqQSXq1KH5Xq1OLgs6V/2BMnZ8QVZykmgE3evuciw==}
     engines: {node: ^22.22.3 || >=24.8.0}
     hasBin: true
     peerDependencies:
-      '@e2e-dev/core': '>=0.23.2 <1'
-      e2e: '>=0.23.2 <1'
+      '@e2e-dev/core': '>=0.25.0 <1'
+      e2e: '>=0.25.0 <1'
     peerDependenciesMeta:
       e2e:
         optional: true
@@ -948,9 +957,17 @@ snapshots:
     optionalDependencies:
       ai: 7.0.173(zod@4.6.7)
 
-  '@e2e-dev/web@0.16.1(@e2e-dev/core@0.24.0(ai@7.0.173(zod@4.6.7)))(e2e@0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7)))':
+  '@e2e-dev/core@0.25.0(ai@7.0.173(zod@4.6.7))':
     dependencies:
-      '@e2e-dev/core': 0.24.0(ai@7.0.173(zod@4.6.7))
+      '@napi-rs/image': 1.16.0
+      pixelmatch: 8.0.0
+      zod: 4.6.7
+    optionalDependencies:
+      ai: 7.0.173(zod@4.6.7)
+
+  '@e2e-dev/web@0.17.0(@e2e-dev/core@0.25.0(ai@7.0.173(zod@4.6.7)))(e2e@0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7)))':
+    dependencies:
+      '@e2e-dev/core': 0.25.0(ai@7.0.173(zod@4.6.7))
       playwright-core: 1.65.1
     optionalDependencies:
       e2e: 0.24.0(@ai-sdk/anthropic@4.0.105(zod@4.6.7))(@ai-sdk/openai@4.0.118(zod@4.6.7))(ai@7.0.173(zod@4.6.7))
