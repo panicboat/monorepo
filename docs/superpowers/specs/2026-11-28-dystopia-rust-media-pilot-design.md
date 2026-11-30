@@ -111,10 +111,14 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 - Rust のサーバーは `dystopia/server` に置く（私の判断）。
   - Cargo のプロジェクトで、1 つのバイナリが gRPC サーバーになる。
   - 移行が進んでも中身と合う名前にするため。
-- `src/` は、起動（`main.rs`）、共通部分（`grpc`・`types`・`vars.rs`）、`slices`、生成した `stub` に分ける。
+- `src/` は、起動（`main.rs`）、共通部分（`grpc`・`types`・`database.rs`・`vars.rs`）、`slices`、生成した `stub` に分ける。
   - slice は `slices/<slice>` に置き、Ruby の slice と同じ名前にする。
   - 依存は `slices` から共通部分への一方向にする。
-    - 共通部分が slice の持ち物を使うときは、共通部分が trait を定義し、`main.rs` で実装を渡す。
+    - 共通部分が slice の持ち物を使うときは、共通部分が trait を定義し、`slices/mod.rs` で実装を渡す。
+- `main.rs` は slice の名前を知らず、提供する slice の一覧は `slices/mod.rs` が持つ（ユーザーの指摘による）。
+- 呼び出し元の判定と access log は、slice の手前の共通の層で全 RPC に 1 回ずつ行う（ユーザーが判断した）。
+  - handler から共通の処理を呼ぶ形では、共通と slice の間を往復して境目が見えず、RPC ごとに書き忘れもありうるため。
+  - 共通の層を通らない要求は、handler が拒否する。
 - 設定は使う側が持ち、全体の設定をまとめた型は置かない（ユーザーの指摘による）。
   - 環境変数を読むのは `main.rs` だけにする。
 - storage は media slice の中に置く（私の判断）。
