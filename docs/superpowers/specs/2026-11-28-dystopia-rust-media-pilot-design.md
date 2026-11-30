@@ -115,6 +115,9 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
   - slice は `slices/<slice>` に置き、Ruby の slice と同じ名前にする。
   - 依存は `slices` から共通部分への一方向にする。
     - 共通部分が slice の持ち物を使うときは、共通部分が trait を定義し、`main.rs` で実装を渡す。
+- slice が他の slice を使うときは、相手の use case だけを呼び、repository や SQL には触れない（私の判断）。
+  - 相手の表や規則を変えるときに、直す場所が 1 か所で済むため。
+  - 試作の 2 つの slice は互いを呼ばないので、互いを呼び合う slice の組み立て方は試作では確かめない。
 - slice の中は、gRPC の受け口（`handler.rs`）、処理（`use_cases`）、DB（`repository.rs`）、応答の組み立て（`presenter.rs`）に分ける。
   - 処理は専用のエラー型を返し、gRPC の status への変換は受け口だけが行う。
     - 失敗の種類を型に出す書き方を、試作で試すため。
@@ -202,10 +205,16 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 - **応答時間のぶれ**
   - ローカルで負荷をかけて比べる（ユーザーが判断した）。
     - 本番は seed の 10 アカウントだけで、media の RPC の件数が少なく、p99 や GC の停止が見えないため。
-  - 同じ DB と同じデータに対して、Ruby と Rust に、gRPC の負荷ツールで同じ件数・同じ並列数の要求を送る。
+  - 同じ DB と同じデータに対して、次の 3 つに、gRPC の負荷ツールで同じ件数・同じ並列数の要求を送る。
+    - 本番と同じ版の Ruby（YJIT なし）、同じ版の Ruby（YJIT あり）、Rust。
+    - YJIT を有効にするだけで足りるかも判断できるようにするため（ユーザーが求めた）。
   - 対象は `media.v1.MediaService.GetUploadUrl` とする。
     - S3 への通信がなく、サーバーの処理だけを比べられるため。
+  - 並列 20 と、1 件ずつの両方で送る。
+    - Lambda の実行環境は HTTP の要求を 1 件ずつ処理し、同時に届く RPC は 1 つの要求が並列に呼ぶ分だけなので、1 件ずつの値のほうが本番に近いため。
   - 応答時間の p50・p95・p99 と最大値、処理できた件数を比べる。
+  - Ruby は GC を止めた場合とも比べる。
+    - 遅い応答が GC によるものかを確かめるため。
   - 負荷ツールを入れる前に、ユーザーに確認する。
 
 ## Left to the builder
