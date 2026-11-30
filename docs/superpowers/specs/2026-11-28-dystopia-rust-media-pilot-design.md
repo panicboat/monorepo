@@ -111,10 +111,14 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 - Rust のサーバーは `dystopia/server` に置く（私の判断）。
   - Cargo のプロジェクトで、1 つのバイナリが gRPC サーバーになる。
   - 移行が進んでも中身と合う名前にするため。
-- `src/` は、起動（`main.rs`・`config.rs`）、共通部分（`grpc`・`storage`・`types`）、`slices`、生成した `stub` に分ける。
+- `src/` は、起動（`main.rs`）、共通部分（`grpc`・`types`・`vars.rs`）、`slices`、生成した `stub` に分ける。
   - slice は `slices/<slice>` に置き、Ruby の slice と同じ名前にする。
   - 依存は `slices` から共通部分への一方向にする。
     - 共通部分が slice の持ち物を使うときは、共通部分が trait を定義し、`main.rs` で実装を渡す。
+- 設定は使う側が持ち、全体の設定をまとめた型は置かない（ユーザーの指摘による）。
+  - 環境変数を読むのは `main.rs` だけにする。
+- storage は media slice の中に置く（私の判断）。
+  - storage はサーバー全体には必須ではないというユーザーの指摘があり、使うのは media だけのため。
 - slice が他の slice を使うときは、相手の use case だけを呼び、repository や SQL には触れない（私の判断）。
   - 相手の表や規則を変えるときに、直す場所が 1 か所で済むため。
   - 試作の 2 つの slice は互いを呼ばないので、互いを呼び合う slice の組み立て方は試作では確かめない。
