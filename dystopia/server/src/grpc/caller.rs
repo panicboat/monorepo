@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use tonic::metadata::{MetadataMap, MetadataValue};
-use tonic::{Code, Status};
+use tonic::{Code, Request, Status};
 use uuid::Uuid;
 
 use crate::types;
@@ -92,6 +92,15 @@ impl Caller {
             PROFILE_REQUIRED_REASON,
         ))
     }
+}
+
+pub fn acting_profile<T>(request: &Request<T>) -> Result<ActingProfile, Status> {
+    // Refused, not treated as anonymous: without a resolved caller the service was served outside the middleware.
+    let caller = request
+        .extensions()
+        .get::<Caller>()
+        .ok_or_else(|| Status::internal("Internal error"))?;
+    caller.require_profile()
 }
 
 fn status_with_reason(code: Code, message: &str, reason: &'static str) -> Status {

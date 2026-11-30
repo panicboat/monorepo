@@ -4,8 +4,8 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use tonic::{Request, Response, Status};
 
-use crate::grpc::caller::Caller;
-use crate::grpc::rpc::{Rpc, unexpected};
+use crate::grpc::caller::acting_profile;
+use crate::grpc::status::unexpected;
 use crate::slices::media::presenter::{media_type_name, to_proto};
 use crate::slices::media::repository::MediaRepository;
 use crate::slices::media::storage::Storage;
@@ -20,7 +20,6 @@ use crate::stub::media::v1::media_service_server::MediaService;
 const SERVICE: &str = "media.v1.media_service";
 
 pub struct MediaHandler {
-    rpc: Arc<Rpc>,
     storage: Arc<dyn Storage>,
     get_upload_url: GetUploadUrl,
     register_media: RegisterMedia,
@@ -28,43 +27,45 @@ pub struct MediaHandler {
 }
 
 impl MediaHandler {
-    pub fn new(rpc: Arc<Rpc>, repo: MediaRepository, storage: Arc<dyn Storage>) -> MediaHandler {
+    pub fn new(repo: MediaRepository, storage: Arc<dyn Storage>) -> MediaHandler {
         MediaHandler {
-            rpc,
             get_upload_url: GetUploadUrl::new(storage.clone()),
             register_media: RegisterMedia::new(repo.clone(), storage.clone()),
             delete_media: DeleteMedia::new(repo, storage.clone()),
             storage,
         }
     }
+}
 
-    async fn issue_upload_url(
+#[async_trait]
+impl MediaService for MediaHandler {
+    async fn get_upload_url(
         &self,
-        caller: Caller,
-        message: pb::GetUploadUrlRequest,
-    ) -> Result<pb::GetUploadUrlResponse, Status> {
-        let acting = caller.require_profile()?;
+        request: Request<pb::GetUploadUrlRequest>,
+    ) -> Result<Response<pb::GetUploadUrlResponse>, Status> {
+        let acting = acting_profile(&request)?;
+        let message = request.into_inner();
         match self
             .get_upload_url
             .call(&message.filename, &message.content_type, acting.profile_id)
             .await
         {
-            Ok(target) => Ok(pb::GetUploadUrlResponse {
+            Ok(target) => Ok(Response::new(pb::GetUploadUrlResponse {
                 upload_url: target.upload_url,
                 media_key: target.media_key,
                 media_id: target.media_id.to_string(),
-            }),
+            })),
             Err(GetUploadUrlError::InvalidInput) => Err(invalid_input()),
             Err(GetUploadUrlError::Storage(error)) => Err(unexpected(SERVICE, error)),
         }
     }
 
-    async fn register(
+    async fn register_media(
         &self,
-        caller: Caller,
-        message: pb::RegisterMediaRequest,
-    ) -> Result<pb::RegisterMediaResponse, Status> {
-        let acting = caller.require_profile()?;
+        request: Request<pb::RegisterMediaRequest>,
+    ) -> Result<Response<pb::RegisterMediaResponse>, Status> {
+        let acting = acting_profile(&request)?;
+        let message = request.into_inner();
         let input = RegisterMediaInput {
             profile_id: acting.profile_id,
             account_id: acting.account_id,
@@ -91,64 +92,31 @@ impl MediaHandler {
         let media = to_proto(&row, self.storage.as_ref(), SystemTime::now())
             .await
             .map_err(|error| unexpected(SERVICE, error))?;
-        Ok(pb::RegisterMediaResponse { media: Some(media) })
-    }
-
-    async fn delete(
-        &self,
-        caller: Caller,
-        message: pb::DeleteMediaRequest,
-    ) -> Result<pb::DeleteMediaResponse, Status> {
-        let acting = caller.require_profile()?;
-        match self.delete_media.call(&message.id, acting.profile_id).await {
-            Ok(()) => Ok(pb::DeleteMediaResponse { success: true }),
-            Err(
-                DeleteMediaError::NotFound
-                | DeleteMediaError::NotOwned
-                | DeleteMediaError::FileNotDeleted,
-            ) => Ok(pb::DeleteMediaResponse { success: false }),
-            Err(DeleteMediaError::Storage(error)) => Err(unexpected(SERVICE, error)),
-            Err(DeleteMediaError::Database(error)) => Err(unexpected(SERVICE, error)),
-        }
-    }
-}
-
-fn invalid_input() -> Status {
-    Status::invalid_argument("Invalid input")
-}
-
-#[async_trait]
-impl MediaService for MediaHandler {
-    async fn get_upload_url(
-        &self,
-        request: Request<pb::GetUploadUrlRequest>,
-    ) -> Result<Response<pb::GetUploadUrlResponse>, Status> {
-        self.rpc
-            .serve(SERVICE, "get_upload_url", request, |caller, message| {
-                self.issue_upload_url(caller, message)
-            })
-            .await
-    }
-
-    async fn register_media(
-        &self,
-        request: Request<pb::RegisterMediaRequest>,
-    ) -> Result<Response<pb::RegisterMediaResponse>, Status> {
-        self.rpc
-            .serve(SERVICE, "register_media", request, |caller, message| {
-                self.register(caller, message)
-            })
-            .await
+        Ok(Response::new(pb::RegisterMediaResponse {
+            media: Some(media),
+        }))
     }
 
     async fn delete_media(
         &self,
         request: Request<pb::DeleteMediaRequest>,
     ) -> Result<Response<pb::DeleteMediaResponse>, Status> {
-        self.rpc
-            .serve(SERVICE, "delete_media", request, |caller, message| {
-                self.delete(caller, message)
-            })
-            .await
+        let acting = acting_profile(&request)?;
+        let id = request.into_inner().id;
+        let success = match self.delete_media.call(&id, acting.profile_id).await {
+            Ok(()) => true,
+            Err(
+                DeleteMediaError::NotFound
+                | DeleteMediaError::NotOwned
+                | DeleteMediaError::FileNotDeleted,
+            ) => false,
+            Err(DeleteMediaError::Storage(error)) => return Err(unexpected(SERVICE, error)),
+            Err(DeleteMediaError::Database(error)) => return Err(unexpected(SERVICE, error)),
+        };
+        Ok(Response::new(pb::DeleteMediaResponse { success }))
     }
+}
+
+fn invalid_input() -> Status {
+    Status::invalid_argument("Invalid input")
 }

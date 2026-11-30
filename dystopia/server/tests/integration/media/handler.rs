@@ -2,13 +2,14 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use dystopia_server::grpc::rpc::Rpc;
+use dystopia_server::grpc::middleware::Middleware;
 use dystopia_server::slices::media::handler::MediaHandler;
 use dystopia_server::slices::media::repository::{MediaRepository, MediaRow};
 use dystopia_server::slices::media::storage::{Storage, StorageError};
 use dystopia_server::slices::profile::visibility::ProfileVisibility;
 use dystopia_server::stub::media::v1 as pb;
-use dystopia_server::stub::media::v1::media_service_server::MediaService;
+use dystopia_server::stub::media::v1::media_service_client::MediaServiceClient;
+use dystopia_server::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::PgPool;
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
@@ -105,9 +106,15 @@ fn assert_status(status: &Status, code: Code, message: &str) {
     assert_eq!(status.message(), message, "{status:?}");
 }
 
-fn media_handler(pool: &PgPool, storage: Arc<dyn Storage>) -> MediaHandler {
-    let rpc = Rpc::new(Arc::new(ProfileVisibility::new(pool.clone())));
-    MediaHandler::new(Arc::new(rpc), MediaRepository::new(pool.clone()), storage)
+type Client = MediaServiceClient<Middleware<MediaServiceServer<MediaHandler>>>;
+
+fn media_client(pool: &PgPool, storage: Arc<dyn Storage>) -> Client {
+    let handler = MediaHandler::new(MediaRepository::new(pool.clone()), storage);
+    MediaServiceClient::new(Middleware::new(
+        MediaServiceServer::new(handler),
+        Arc::new(ProfileVisibility::new(pool.clone())),
+        Arc::new(|_: &_| {}),
+    ))
 }
 
 struct Fixture {
@@ -115,7 +122,7 @@ struct Fixture {
     cleanup: Cleanup,
     fake: Arc<FakeStorage>,
     storage: Arc<RecordingStorage>,
-    handler: MediaHandler,
+    client: Client,
     repo: MediaRepository,
 }
 
@@ -128,7 +135,7 @@ impl Fixture {
             deleted: Mutex::new(Vec::new()),
         });
         Fixture {
-            handler: media_handler(&pool, storage.clone()),
+            client: media_client(&pool, storage.clone()),
             repo: MediaRepository::new(pool.clone()),
             pool,
             cleanup: Cleanup::new(),
@@ -153,7 +160,11 @@ impl Fixture {
         actor: Actor,
         message: pb::RegisterMediaRequest,
     ) -> Result<pb::Media, Status> {
-        let response = self.handler.register_media(actor.request(message)).await?;
+        let response = self
+            .client
+            .clone()
+            .register_media(actor.request(message))
+            .await?;
         Ok(response.into_inner().media.expect("the media is returned"))
     }
 
@@ -179,7 +190,8 @@ impl Fixture {
 
     async fn upload_url(&self, actor: Actor, filename: &str) -> pb::GetUploadUrlResponse {
         let message = upload_request(filename, "image/png");
-        self.handler
+        self.client
+            .clone()
             .get_upload_url(actor.request(message))
             .await
             .expect("the upload url is issued")
@@ -188,7 +200,8 @@ impl Fixture {
 
     async fn delete(&self, actor: Actor, id: &str) -> bool {
         let message = pb::DeleteMediaRequest { id: id.to_string() };
-        self.handler
+        self.client
+            .clone()
             .delete_media(actor.request(message))
             .await
             .expect("the answer is returned")
@@ -324,7 +337,8 @@ async fn refuses_an_upload_url_for_a_bad_type_or_empty_name() {
         ("", "image/png"),
     ] {
         let status = fx
-            .handler
+            .client
+            .clone()
             .get_upload_url(uploader.request(upload_request(filename, content_type)))
             .await
             .unwrap_err();
@@ -538,7 +552,8 @@ async fn answers_internal_when_the_storage_fails_to_delete() {
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
     let status = fx
-        .handler
+        .client
+        .clone()
         .delete_media(uploader.request(pb::DeleteMediaRequest {
             id: media_id.to_string(),
         }))
@@ -622,12 +637,14 @@ async fn refuses_every_rpc_without_a_profile_or_account() {
 
     for (headers, code, message) in &cases {
         let upload = fx
-            .handler
+            .client
+            .clone()
             .get_upload_url(with_headers(upload_request("a.png", "image/png"), headers))
             .await
             .unwrap_err();
         let register = fx
-            .handler
+            .client
+            .clone()
             .register_media(with_headers(
                 register_request(&stranger, "media/x/y.png", IMAGE, ""),
                 headers,
@@ -635,7 +652,8 @@ async fn refuses_every_rpc_without_a_profile_or_account() {
             .await
             .unwrap_err();
         let delete = fx
-            .handler
+            .client
+            .clone()
             .delete_media(with_headers(
                 pb::DeleteMediaRequest {
                     id: media_id.to_string(),
@@ -661,9 +679,9 @@ async fn answers_internal_without_details_when_the_database_fails() {
     let uploader = fx.actor().await;
     let closed = pool().await;
     closed.close().await;
-    let handler = media_handler(&closed, fx.storage.clone());
+    let mut client = media_client(&closed, fx.storage.clone());
 
-    let status = handler
+    let status = client
         .get_upload_url(uploader.request(upload_request("a.png", "image/png")))
         .await
         .unwrap_err();

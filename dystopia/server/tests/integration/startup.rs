@@ -1,5 +1,10 @@
+use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+
+use dystopia_server::stub::media::v1 as pb;
+use dystopia_server::stub::media::v1::media_service_client::MediaServiceClient;
+use tonic::Code;
 
 use crate::support;
 
@@ -73,4 +78,45 @@ fn reports_a_bind_failure_without_announcing_that_it_serves() {
     assert!(!output.status.success(), "{stderr}");
     assert!(!stderr.contains("serving on"), "{stderr}");
     assert!(stderr.contains("failed to bind"), "{stderr}");
+}
+
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        // SILENT: a server that already exited has nothing left to kill.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[tokio::test]
+async fn serves_every_slice_behind_the_access_log() {
+    let mut child = server()
+        .env("DATABASE_URL", support::database_url())
+        .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+    let _running = Running(child);
+    let serving = stderr.next().unwrap().unwrap();
+    let address = serving.strip_prefix("serving on ").expect(&serving);
+
+    let status = MediaServiceClient::connect(format!("http://{address}"))
+        .await
+        .unwrap()
+        .get_upload_url(pb::GetUploadUrlRequest::default())
+        .await
+        .unwrap_err();
+
+    assert_eq!(status.code(), Code::Unauthenticated);
+    let line = stdout.next().unwrap().unwrap();
+    assert!(line.contains(r#"\"method\":\"get_upload_url\""#), "{line}");
+    assert!(
+        line.contains(r#"\"service\":\"media.v1.media_service\""#),
+        "{line}"
+    );
 }

@@ -1,3 +1,4 @@
+pub mod database;
 pub mod grpc;
 pub mod slices;
 pub mod stub;

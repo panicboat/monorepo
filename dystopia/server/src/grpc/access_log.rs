@@ -8,8 +8,8 @@ use crate::types::timestamp::iso8601_seconds;
 pub struct AccessLogEntry {
     pub time: DateTime<Utc>,
     pub request_id: String,
-    pub method: &'static str,
-    pub service: &'static str,
+    pub method: String,
+    pub service: String,
     pub account_id: Option<String>,
     pub profile_id: Option<String>,
     pub duration_ms: f64,
@@ -62,8 +62,8 @@ impl AccessLogEntry {
         let line = Line {
             time: iso8601_seconds(self.time),
             request_id: &self.request_id,
-            method: self.method,
-            service: self.service,
+            method: &self.method,
+            service: &self.service,
             account_id: self.account_id.as_deref(),
             profile_id: self.profile_id.as_deref(),
             duration_ms: (self.duration_ms * 100.0).round() / 100.0,
@@ -92,8 +92,8 @@ mod tests {
                 .unwrap()
                 .with_timezone(&Utc),
             request_id: "req-1".to_string(),
-            method: "register_media",
-            service: "media.v1.media_service",
+            method: "register_media".to_string(),
+            service: "media.v1.media_service".to_string(),
             account_id: Some("0190a000-0000-7000-8000-000000000001".to_string()),
             profile_id: Some("0190a000-0000-7000-8000-000000000002".to_string()),
             duration_ms: 12.3456,
