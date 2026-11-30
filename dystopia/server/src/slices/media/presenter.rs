@@ -1,10 +1,9 @@
 use std::time::SystemTime;
 
-use chrono::{DateTime, SecondsFormat, Utc};
-
-use crate::media::repository::MediaRow;
-use crate::media::storage::{Storage, StorageError};
+use crate::slices::media::repository::MediaRow;
+use crate::storage::{Storage, StorageError};
 use crate::stub::media::v1 as pb;
+use crate::types::timestamp::iso8601_seconds;
 
 pub fn media_type_name(value: i32) -> &'static str {
     match pb::MediaType::try_from(value) {
@@ -22,10 +21,6 @@ pub fn media_type_enum(name: &str) -> pb::MediaType {
         // FALLBACK: Map unknown media types to UNSPECIFIED.
         _ => pb::MediaType::Unspecified,
     }
-}
-
-pub fn format_created_at(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
 pub async fn to_proto(
@@ -46,22 +41,13 @@ pub async fn to_proto(
         filename: row.filename.clone().unwrap_or_default(),
         content_type: row.content_type.clone().unwrap_or_default(),
         size_bytes: row.size_bytes.unwrap_or_default(),
-        created_at: format_created_at(row.created_at),
+        created_at: iso8601_seconds(row.created_at),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn formats_created_at_like_ruby() {
-        let at = DateTime::parse_from_rfc3339("2026-11-28T01:02:03.456Z")
-            .unwrap()
-            .with_timezone(&Utc);
-
-        assert_eq!(format_created_at(at), "2026-11-28T01:02:03+00:00");
-    }
 
     #[test]
     fn maps_media_types_both_ways() {

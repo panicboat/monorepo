@@ -1,14 +1,13 @@
-mod support;
-
 use std::time::SystemTime;
 
 use chrono::{TimeZone, Utc};
-use dystopia_server::media::presenter::to_proto;
-use dystopia_server::media::repository::{MediaRepository, MediaRow, NewMedia};
+use dystopia_server::slices::media::presenter::to_proto;
+use dystopia_server::slices::media::repository::{MediaRepository, MediaRow, NewMedia};
 use dystopia_server::stub::media::v1::MediaType;
 use sqlx::PgPool;
-use support::{Cleanup, FakeStorage, pool};
 use uuid::Uuid;
+
+use crate::support::{Cleanup, FakeStorage, pool};
 
 async fn count(pool: &PgPool, sql: &'static str, id: Uuid) -> i64 {
     sqlx::query_scalar(sql)

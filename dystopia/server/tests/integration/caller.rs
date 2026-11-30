@@ -1,11 +1,11 @@
-mod support;
-
-use dystopia_server::auth::{Caller, resolve_caller};
+use dystopia_server::grpc::caller::{Caller, resolve_caller};
+use dystopia_server::slices::profile::visibility::ProfileVisibility;
 use sqlx::PgPool;
-use support::{Cleanup, deactivate_account, disable_profile, pool};
 use tonic::metadata::MetadataMap;
 use tonic::{Code, Status};
 use uuid::Uuid;
+
+use crate::support::{Cleanup, deactivate_account, disable_profile, pool};
 
 fn metadata(entries: &[(&'static str, &str)]) -> MetadataMap {
     let mut map = MetadataMap::new();
@@ -16,7 +16,7 @@ fn metadata(entries: &[(&'static str, &str)]) -> MetadataMap {
 }
 
 async fn resolve(pool: &PgPool, entries: &[(&'static str, &str)]) -> Caller {
-    resolve_caller(pool, &metadata(entries))
+    resolve_caller(&ProfileVisibility::new(pool.clone()), &metadata(entries))
         .await
         .expect("the caller is resolved")
 }
@@ -41,7 +41,7 @@ async fn uses_the_only_visible_profile_without_a_header() {
     assert_eq!(caller.account_id.as_deref(), Some(account.as_str()));
     assert_eq!(caller.profile_id, Some(profile_id));
     assert!(!caller.profile_denied);
-    assert_eq!(caller.require_profile().unwrap(), profile_id);
+    assert_eq!(caller.require_profile().unwrap().profile_id, profile_id);
 
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", "")]).await;
     assert_eq!(caller.profile_id, Some(profile_id));
@@ -75,7 +75,7 @@ async fn uses_the_requested_profile_of_the_account() {
 
     let first = first_id.to_string();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &first)]).await;
-    assert_eq!(caller.require_profile().unwrap(), first_id);
+    assert_eq!(caller.require_profile().unwrap().profile_id, first_id);
 
     let second = second_id.to_string().to_uppercase();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &second)]).await;

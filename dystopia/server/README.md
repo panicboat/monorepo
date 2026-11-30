@@ -33,6 +33,32 @@ monolith を Rust に移すかを決めるために、media slice だけを Rust
 | `MEDIA_BUCKET_NAME` | なし（`s3` のとき必須） | media の S3 バケット名 |
 | `MEDIA_BUCKET_REGION` | `ap-northeast-1` | `s3` のとき、バケットのリージョン |
 
+## Layout
+
+`src/` は役割で 4 つに分ける。
+
+- `main.rs` と `config.rs` は起動を担当する。
+  - 設定を読み、DB・storage・プロフィールの照会を組み立て、サービスを登録する。
+- `grpc`・`storage`・`types` は slice に共通の部品を置く。
+  - `grpc` は呼び出し元の判定と、RPC ごとの共通の処理（access log・内部エラーの変換）を持つ。
+  - `storage` は S3 とローカルのファイルの扱いを持つ。
+  - `types` は UUID や時刻のように、機能に依らない値の扱いを持つ。
+- `slices/<slice>` は機能ごとのコードを置く。
+  - 名前は monolith の slice に合わせる。
+  - 中は役割ごとに分け、その slice が持つ役割だけを置く。
+    - 役割は gRPC の受け口（`handler.rs`）、処理（`use_cases`）、DB（`repository.rs`）、応答の組み立て（`presenter.rs`）。
+    - `media` は 4 つとも持つ。
+    - `profile` は gRPC の受け口を持たず、共通の部品から使われる照会だけを持つ。
+- `stub` は proto から生成したコードを置く。
+
+依存の向きは次のように決める。
+
+- `slices` は共通の部品を使い、共通の部品は `slices` を使わない。
+  - 共通の部品が slice を知ると、slice を足したり移したりするたびに共通の部品を直すことになり、依存も循環しやすくなるため。
+  - 共通の部品が slice の持ち物を使うときは、共通の部品が trait を定義し、`main.rs` で slice の実装を渡す。
+- slice が別の slice の機能を使うときは、その slice の use case を呼び、repository や SQL は使わない。
+  - 別の slice の表や規則が変わっても、直す場所がその slice の中の 1 か所で済むため。
+
 ## Development
 
 `proto/dystopia/media` から `src/stub` の Rust のコードを生成する。

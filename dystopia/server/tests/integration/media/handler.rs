@@ -1,18 +1,19 @@
-mod support;
-
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use dystopia_server::media::repository::{MediaRepository, MediaRow};
-use dystopia_server::media::service::MediaHandler;
-use dystopia_server::media::storage::{Storage, StorageError};
+use dystopia_server::grpc::rpc::Rpc;
+use dystopia_server::slices::media::handler::MediaHandler;
+use dystopia_server::slices::media::repository::{MediaRepository, MediaRow};
+use dystopia_server::slices::profile::visibility::ProfileVisibility;
+use dystopia_server::storage::{Storage, StorageError};
 use dystopia_server::stub::media::v1 as pb;
 use dystopia_server::stub::media::v1::media_service_server::MediaService;
 use sqlx::PgPool;
-use support::{Cleanup, FakeStorage, pool};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
+
+use crate::support::{Cleanup, FakeStorage, pool};
 
 const IMAGE: i32 = pb::MediaType::Image as i32;
 const VIDEO: i32 = pb::MediaType::Video as i32;
@@ -104,6 +105,11 @@ fn assert_status(status: &Status, code: Code, message: &str) {
     assert_eq!(status.message(), message, "{status:?}");
 }
 
+fn media_handler(pool: &PgPool, storage: Arc<dyn Storage>) -> MediaHandler {
+    let rpc = Rpc::new(Arc::new(ProfileVisibility::new(pool.clone())));
+    MediaHandler::new(Arc::new(rpc), MediaRepository::new(pool.clone()), storage)
+}
+
 struct Fixture {
     pool: PgPool,
     cleanup: Cleanup,
@@ -122,7 +128,7 @@ impl Fixture {
             deleted: Mutex::new(Vec::new()),
         });
         Fixture {
-            handler: MediaHandler::new(pool.clone(), storage.clone()),
+            handler: media_handler(&pool, storage.clone()),
             repo: MediaRepository::new(pool.clone()),
             pool,
             cleanup: Cleanup::new(),
@@ -655,7 +661,7 @@ async fn answers_internal_without_details_when_the_database_fails() {
     let uploader = fx.actor().await;
     let closed = pool().await;
     closed.close().await;
-    let handler = MediaHandler::new(closed, fx.storage.clone());
+    let handler = media_handler(&closed, fx.storage.clone());
 
     let status = handler
         .get_upload_url(uploader.request(upload_request("a.png", "image/png")))

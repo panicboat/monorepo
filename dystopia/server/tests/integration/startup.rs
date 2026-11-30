@@ -1,7 +1,7 @@
-mod support;
-
 use std::net::TcpListener;
 use std::process::Command;
+
+use crate::support;
 
 fn server() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_dystopia-server"));

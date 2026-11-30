@@ -2,8 +2,13 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use dystopia_server::config::{Config, StorageKind};
-use dystopia_server::media::service::MediaHandler;
-use dystopia_server::media::storage::{LocalStorage, S3Storage, Storage};
+use dystopia_server::grpc::rpc::Rpc;
+use dystopia_server::slices::media::handler::MediaHandler;
+use dystopia_server::slices::media::repository::MediaRepository;
+use dystopia_server::slices::profile::visibility::ProfileVisibility;
+use dystopia_server::storage::Storage;
+use dystopia_server::storage::local::LocalStorage;
+use dystopia_server::storage::s3::S3Storage;
 use dystopia_server::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -42,6 +47,7 @@ async fn run() -> Result<(), String> {
             Arc::new(S3Storage::new(bucket, config.media_bucket_region).await)
         }
     };
+    let rpc = Arc::new(Rpc::new(Arc::new(ProfileVisibility::new(pool.clone()))));
 
     // Not Server::serve: it binds inside its future, so a taken port would be reported after "serving on".
     let listener = TcpListener::bind(config.bind_address)
@@ -49,7 +55,11 @@ async fn run() -> Result<(), String> {
         .map_err(|error| format!("failed to bind {}: {error}", config.bind_address))?;
     eprintln!("serving on {}", config.bind_address);
     Server::builder()
-        .add_service(MediaServiceServer::new(MediaHandler::new(pool, storage)))
+        .add_service(MediaServiceServer::new(MediaHandler::new(
+            rpc,
+            MediaRepository::new(pool),
+            storage,
+        )))
         .serve_with_incoming(incoming(listener))
         .await
         .map_err(|error| format!("server failed: {error}"))

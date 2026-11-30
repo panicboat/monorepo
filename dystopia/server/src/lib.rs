@@ -1,5 +1,6 @@
-pub mod access_log;
-pub mod auth;
 pub mod config;
-pub mod media;
+pub mod grpc;
+pub mod slices;
+pub mod storage;
 pub mod stub;
+pub mod types;

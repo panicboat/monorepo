@@ -3,7 +3,7 @@ use std::io::Write;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 
-use crate::media::presenter::format_created_at;
+use crate::types::timestamp::iso8601_seconds;
 
 pub struct AccessLogEntry {
     pub time: DateTime<Utc>,
@@ -60,7 +60,7 @@ impl AccessLogEntry {
 
     fn message_json(&self) -> String {
         let line = Line {
-            time: format_created_at(self.time),
+            time: iso8601_seconds(self.time),
             request_id: &self.request_id,
             method: self.method,
             service: self.service,

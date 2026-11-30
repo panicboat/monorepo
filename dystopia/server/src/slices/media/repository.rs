@@ -46,6 +46,7 @@ const INSERT: &str = concat!(
     columns!()
 );
 
+#[derive(Clone)]
 pub struct MediaRepository {
     pool: PgPool,
 }
