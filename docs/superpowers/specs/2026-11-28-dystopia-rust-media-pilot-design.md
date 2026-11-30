@@ -110,9 +110,18 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 
 - Rust のサーバーは `dystopia/server` に置く（私の判断）。
   - Cargo のプロジェクトで、1 つのバイナリが gRPC サーバーになる。
-  - slice ごとにモジュールを分け、Ruby の slice と同じ名前にする（最初は `media` だけ）。
   - 移行が進んでも中身と合う名前にするため。
-- proto は今の `proto/dystopia/media/v1/` を使い、Rust のコードは build 時に生成する。
+- `src/` は、起動（`main.rs`・`config.rs`）、共通部分（`grpc`・`storage`・`types`）、`slices`、生成した `stub` に分ける。
+  - slice は `slices/<slice>` に置き、Ruby の slice と同じ名前にする。
+  - 依存は `slices` から共通部分への一方向にする。
+    - 共通部分が slice の持ち物を使うときは、共通部分が trait を定義し、`main.rs` で実装を渡す。
+- slice の中は、gRPC の受け口（`handler.rs`）、処理（`use_cases`）、DB（`repository.rs`）、応答の組み立て（`presenter.rs`）に分ける。
+  - 処理は専用のエラー型を返し、gRPC の status への変換は受け口だけが行う。
+    - 失敗の種類を型に出す書き方を、試作で試すため。
+- slice ごとの crate には分けない。
+  - post と profile のように互いを呼び合う slice があり、crate は循環する依存を持てないため。
+- proto は今の `proto/dystopia/media/v1/` を使い、生成した Rust のコードを commit する。
+  - Lambda のイメージのビルドには `dystopia/` だけが渡り、`proto/` が見えないため。
 
 ### RPC
 
@@ -132,6 +141,7 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
     - そうでなければ「使えないプロフィール」として扱う。
   - `authenticate_user!` と同じ順で `UNAUTHENTICATED`・`PERMISSION_DENIED`・`FAILED_PRECONDITION` を返し、`error-reason` を付ける。
 - プロフィールの判定は、Rust から profile schema の表を直接読んで行う（私の判断）。
+  - 読む処理は `slices/profile` に置く。
   - 「表示できる」の条件は `visible_profiles` の定義に合わせる。
   - 試作では profile slice の持ち物を Rust が読むことを許す。
     - 先の進め方が決まったときに、この判定の置き場を決め直す。
