@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::slices::media::key::{issued_to, owned_by};
 use crate::slices::media::repository::{MediaRepository, MediaRow, NewMedia};
-use crate::storage::{Storage, StorageError};
+use crate::slices::media::storage::{Storage, StorageError};
 use crate::types;
 
 const OWNER_TAG: &str = "owner-account-id";

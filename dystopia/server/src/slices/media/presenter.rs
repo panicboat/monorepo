@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use crate::slices::media::repository::MediaRow;
-use crate::storage::{Storage, StorageError};
+use crate::slices::media::storage::{Storage, StorageError};
 use crate::stub::media::v1 as pb;
 use crate::types::timestamp::iso8601_seconds;
 

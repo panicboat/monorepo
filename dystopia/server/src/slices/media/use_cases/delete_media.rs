@@ -3,7 +3,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::slices::media::repository::MediaRepository;
-use crate::storage::{Storage, StorageError};
+use crate::slices::media::storage::{Storage, StorageError};
 use crate::types;
 
 #[derive(Debug, thiserror::Error)]

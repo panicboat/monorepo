@@ -158,7 +158,7 @@ mod tests {
     use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region};
 
     use super::*;
-    use crate::storage::local::LocalStorage;
+    use crate::slices::media::storage::local::LocalStorage;
 
     fn at(rfc3339: &str) -> SystemTime {
         chrono::DateTime::parse_from_rfc3339(rfc3339)

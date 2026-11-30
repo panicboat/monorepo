@@ -8,12 +8,12 @@ use crate::grpc::caller::Caller;
 use crate::grpc::rpc::{Rpc, unexpected};
 use crate::slices::media::presenter::{media_type_name, to_proto};
 use crate::slices::media::repository::MediaRepository;
+use crate::slices::media::storage::Storage;
 use crate::slices::media::use_cases::delete_media::{DeleteMedia, DeleteMediaError};
 use crate::slices::media::use_cases::get_upload_url::{GetUploadUrl, GetUploadUrlError};
 use crate::slices::media::use_cases::register_media::{
     RegisterMedia, RegisterMediaError, RegisterMediaInput,
 };
-use crate::storage::Storage;
 use crate::stub::media::v1 as pb;
 use crate::stub::media::v1::media_service_server::MediaService;
 

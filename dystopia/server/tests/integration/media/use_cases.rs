@@ -2,12 +2,12 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use dystopia_server::slices::media::repository::MediaRepository;
+use dystopia_server::slices::media::storage::StorageError;
 use dystopia_server::slices::media::use_cases::delete_media::{DeleteMedia, DeleteMediaError};
 use dystopia_server::slices::media::use_cases::get_upload_url::{GetUploadUrl, GetUploadUrlError};
 use dystopia_server::slices::media::use_cases::register_media::{
     RegisterMedia, RegisterMediaError, RegisterMediaInput,
 };
-use dystopia_server::storage::StorageError;
 use sqlx::PgPool;
 use uuid::Uuid;
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::slices::media::key::{extension_of, key_for, upload_content_type_allowed};
-use crate::storage::{Storage, StorageError};
+use crate::slices::media::storage::{Storage, StorageError};
 
 #[derive(Debug)]
 pub struct UploadTarget {

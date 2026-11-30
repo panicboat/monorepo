@@ -37,19 +37,25 @@ monolith を Rust に移すかを決めるために、media slice だけを Rust
 
 `src/` は役割で 4 つに分ける。
 
-- `main.rs` と `config.rs` は起動を担当する。
-  - 設定を読み、DB・storage・プロフィールの照会を組み立て、サービスを登録する。
-- `grpc`・`storage`・`types` は slice に共通の部品を置く。
+- `main.rs` は起動を担当する。
+  - 全 slice に要る待ち受けアドレスと DB を用意し、slice ごとにサービスを登録する。
+- `grpc`・`types`・`vars.rs` は slice に共通の部品を置く。
   - `grpc` は呼び出し元の判定と、RPC ごとの共通の処理（access log・内部エラーの変換）を持つ。
-  - `storage` は S3 とローカルのファイルの扱いを持つ。
   - `types` は UUID や時刻のように、機能に依らない値の扱いを持つ。
+  - `vars.rs` は設定値の読み方（未設定・必須・形式の誤り）だけを持つ。
 - `slices/<slice>` は機能ごとのコードを置く。
   - 名前は monolith の slice に合わせる。
   - 中は役割ごとに分け、その slice が持つ役割だけを置く。
     - 役割は gRPC の受け口（`handler.rs`）、処理（`use_cases`）、DB（`repository.rs`）、応答の組み立て（`presenter.rs`）。
-    - `media` は 4 つとも持つ。
+    - `media` は 4 つに加えて、S3 とローカルのファイルの扱い（`storage`）を持つ。
     - `profile` は gRPC の受け口を持たず、共通の部品から使われる照会だけを持つ。
 - `stub` は proto から生成したコードを置く。
+
+設定は使う側が持ち、全体の設定をまとめた型は置かない。
+
+- 1 つの slice だけが使う設定を共通に置くと、その slice を持たないサーバーにも必須になるため。
+- 環境変数を読むのは `main.rs` だけで、各部品は `Vars` から値を受け取る。
+  - テストが環境変数に触らずに済むため。
 
 依存の向きは次のように決める。
 
