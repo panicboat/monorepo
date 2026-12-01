@@ -14,6 +14,7 @@ macro_rules! visible_profiles {
     };
 }
 
+// Two rows are enough to know that no single profile is visible, so the query does not read more.
 const VISIBLE_IDS_BY_ACCOUNT: &str = concat!(
     "SELECT id ",
     visible_profiles!(),
@@ -35,17 +36,13 @@ impl PgCallerProfiles {
 
 #[async_trait]
 impl CallerProfiles for PgCallerProfiles {
-    async fn only_visible_of(&self, account: AccountId) -> Result<Option<ProfileId>, PortError> {
+    async fn visible_of(&self, account: AccountId) -> Result<Vec<ProfileId>, PortError> {
         let rows: Vec<(Uuid,)> = sqlx::query_as(VISIBLE_IDS_BY_ACCOUNT)
             .bind(account.as_uuid())
             .fetch_all(&self.pool)
             .await
             .map_err(PortError::new)?;
-        // An account with several profiles gets none, so a missing header never acts as an unintended profile.
-        Ok(match rows.as_slice() {
-            [(profile_id,)] => Some(ProfileId::new(*profile_id)),
-            _ => None,
-        })
+        Ok(rows.into_iter().map(|(id,)| ProfileId::new(id)).collect())
     }
 
     async fn visible_owner_of(&self, profile: ProfileId) -> Result<Option<AccountId>, PortError> {

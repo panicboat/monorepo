@@ -89,7 +89,12 @@ impl ResolveCaller {
         let Some(account) = AccountId::parse(account) else {
             return Ok(None);
         };
-        self.profiles.only_visible_of(account).await
+        let visible = self.profiles.visible_of(account).await?;
+        // Several profiles are not narrowed to one, so a missing header never acts as an unintended profile.
+        Ok(match visible.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        })
     }
 
     async fn requested_profile(

@@ -16,7 +16,7 @@ fn profile(id: Uuid) -> ProfileId {
 }
 
 #[tokio::test]
-async fn only_visible_id_of_returns_the_profile_when_the_account_has_exactly_one() {
+async fn visible_of_returns_the_profile_when_the_account_has_exactly_one() {
     let pool = pool().await;
     let cleanup = Cleanup::new();
     let (account_id, profile_id) = cleanup.create_profile(&pool).await;
@@ -24,60 +24,60 @@ async fn only_visible_id_of_returns_the_profile_when_the_account_has_exactly_one
     disable_profile(&pool, disabled_id).await;
 
     let found = PgCallerProfiles::new(pool)
-        .only_visible_of(account(account_id))
+        .visible_of(account(account_id))
         .await;
 
-    assert_eq!(found.unwrap(), Some(profile(profile_id)));
+    assert_eq!(found.unwrap(), vec![profile(profile_id)]);
 }
 
 #[tokio::test]
-async fn only_visible_id_of_returns_none_when_the_account_has_several_visible_profiles() {
+async fn visible_of_returns_more_than_one_profile_when_the_account_has_several_visible_profiles() {
     let pool = pool().await;
     let cleanup = Cleanup::new();
-    let (account_id, _) = cleanup.create_profile(&pool).await;
-    cleanup.add_profile(&pool, account_id).await;
-    cleanup.add_profile(&pool, account_id).await;
+    let (account_id, first_id) = cleanup.create_profile(&pool).await;
+    let second_id = cleanup.add_profile(&pool, account_id).await;
+    let third_id = cleanup.add_profile(&pool, account_id).await;
 
     let found = PgCallerProfiles::new(pool)
-        .only_visible_of(account(account_id))
-        .await;
+        .visible_of(account(account_id))
+        .await
+        .unwrap();
 
-    assert_eq!(found.unwrap(), None);
+    assert!(found.len() > 1, "{found:?}");
+    let owned = [first_id, second_id, third_id].map(profile);
+    assert!(found.iter().all(|id| owned.contains(id)), "{found:?}");
 }
 
 #[tokio::test]
-async fn only_visible_id_of_returns_none_without_a_visible_profile() {
+async fn visible_of_returns_nothing_without_a_visible_profile() {
     let pool = pool().await;
     let cleanup = Cleanup::new();
     let (account_id, profile_id) = cleanup.create_profile(&pool).await;
     let lookup = PgCallerProfiles::new(pool.clone());
 
     assert_eq!(
-        lookup
-            .only_visible_of(account(Uuid::now_v7()))
-            .await
-            .unwrap(),
-        None
+        lookup.visible_of(account(Uuid::now_v7())).await.unwrap(),
+        Vec::new()
     );
     disable_profile(&pool, profile_id).await;
     assert_eq!(
-        lookup.only_visible_of(account(account_id)).await.unwrap(),
-        None
+        lookup.visible_of(account(account_id)).await.unwrap(),
+        Vec::new()
     );
 }
 
 #[tokio::test]
-async fn only_visible_id_of_returns_none_for_a_deactivated_account() {
+async fn visible_of_returns_nothing_for_a_deactivated_account() {
     let pool = pool().await;
     let cleanup = Cleanup::new();
     let (account_id, _) = cleanup.create_profile(&pool).await;
     deactivate_account(&pool, account_id).await;
 
     let found = PgCallerProfiles::new(pool)
-        .only_visible_of(account(account_id))
+        .visible_of(account(account_id))
         .await;
 
-    assert_eq!(found.unwrap(), None);
+    assert_eq!(found.unwrap(), Vec::new());
 }
 
 #[tokio::test]
@@ -113,7 +113,7 @@ async fn hides_the_database_error_type_behind_the_port_error() {
 
     let errors = [
         lookup
-            .only_visible_of(account(Uuid::now_v7()))
+            .visible_of(account(Uuid::now_v7()))
             .await
             .unwrap_err(),
         lookup
