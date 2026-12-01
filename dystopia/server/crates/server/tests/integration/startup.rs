@@ -93,7 +93,7 @@ impl Drop for Running {
 }
 
 #[tokio::test]
-async fn serves_every_slice_behind_the_access_log() {
+async fn serves_every_service_behind_the_access_log() {
     let mut child = server()
         .env("DATABASE_URL", database_url())
         .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")

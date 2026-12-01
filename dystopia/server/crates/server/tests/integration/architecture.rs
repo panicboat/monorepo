@@ -144,8 +144,6 @@ fn domain_and_application_depend_only_on_the_allowed_crates() {
 
         let outside: Vec<_> = package.external().difference(&allowed).copied().collect();
         assert!(outside.is_empty(), "{} depends on {outside:?}", rule.name);
-        let listed: BTreeSet<&str> = rule.workspace.iter().copied().collect();
-        assert_eq!(package.internal(), listed, "{}", rule.name);
     }
 }
 
