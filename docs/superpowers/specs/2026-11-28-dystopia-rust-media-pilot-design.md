@@ -111,7 +111,7 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 コードの分け方と依存の規則は、[Dystopia Rust Monolith Architecture Design](2026-12-01-dystopia-rust-monolith-architecture-design.md) にある。
 
 - Rust のサーバーは `dystopia/server` に置く（私の判断）。
-  - Cargo のプロジェクトで、1 つのバイナリが gRPC サーバーになる。
+  - Cargo の workspace で、`server` crate のバイナリが gRPC サーバーになる。
   - 移行が進んでも中身と合う名前にするため。
 - proto は今の `proto/dystopia/media/v1/` を使い、生成した Rust のコードを commit する。
   - Lambda のイメージのビルドには `dystopia/` だけが渡り、`proto/` が見えないため。
@@ -139,8 +139,10 @@ dystopia の monolith（Hanami 3 + gruf、Ruby 約 19,000 行・16 slice）を R
 - プロフィールの判定は、Rust から profile schema の表を直接読んで行う（私の判断）。
   - 読む処理は `CallerProfiles` という port の実装として、`infrastructure` の `postgres/profile` に置く。
   - 「表示できる」の条件は `visible_profiles` の定義に合わせる。
-  - 試作では profile slice の持ち物を Rust が読むことを許す。
-    - 先の進め方が決まったときに、この判定の置き場を決め直す。
+  - アカウントの表示できるプロフィールが 1 つだけかどうかと、要求されたプロフィールがそのアカウントのものかどうかの判定は、`application` の `ResolveCaller` が行う。
+    - port は、アカウントの表示できるプロフィールと、プロフィールの持ち主を返すだけにする。
+  - 別のドメインの表を読む SQL は、`infrastructure` の中にだけ置く。
+    - 規則は [Dystopia Rust Monolith Architecture Design](2026-12-01-dystopia-rust-monolith-architecture-design.md) の Queries にある。
 
 ### Storage
 
