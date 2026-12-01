@@ -1,11 +1,14 @@
-use dystopia_server::grpc::caller::{Caller, resolve_caller};
-use dystopia_server::slices::profile::visibility::ProfileVisibility;
-use sqlx::PgPool;
-use tonic::metadata::MetadataMap;
-use tonic::{Code, Status};
-use uuid::Uuid;
+use std::sync::Arc;
 
-use crate::support::{Cleanup, deactivate_account, disable_profile, pool};
+use application::profile::use_cases::{ActingProfile, Caller, ResolveCaller};
+use domain::profile::values::ProfileId;
+use infrastructure::postgres::profile::PgCallerProfiles;
+use presentation::grpc::shared::caller::{acting_profile, resolve_caller};
+use sqlx::PgPool;
+use testing::postgres::{Cleanup, deactivate_account, disable_profile, pool};
+use tonic::metadata::MetadataMap;
+use tonic::{Code, Request, Status};
+use uuid::Uuid;
 
 fn metadata(entries: &[(&'static str, &str)]) -> MetadataMap {
     let mut map = MetadataMap::new();
@@ -16,9 +19,22 @@ fn metadata(entries: &[(&'static str, &str)]) -> MetadataMap {
 }
 
 async fn resolve(pool: &PgPool, entries: &[(&'static str, &str)]) -> Caller {
-    resolve_caller(&ProfileVisibility::new(pool.clone()), &metadata(entries))
+    let profiles = ResolveCaller::new(Arc::new(PgCallerProfiles::new(pool.clone())));
+    resolve_caller(&profiles, &metadata(entries))
         .await
         .expect("the caller is resolved")
+}
+
+trait RequireProfile {
+    fn require_profile(&self) -> Result<ActingProfile, Status>;
+}
+
+impl RequireProfile for Caller {
+    fn require_profile(&self) -> Result<ActingProfile, Status> {
+        let mut request = Request::new(());
+        request.extensions_mut().insert(self.clone());
+        acting_profile(&request)
+    }
 }
 
 fn reason(status: &Status) -> &str {
@@ -38,13 +54,16 @@ async fn uses_the_only_visible_profile_without_a_header() {
     let account = account_id.to_string();
 
     let caller = resolve(&pool, &[("x-user-id", &account)]).await;
-    assert_eq!(caller.account_id.as_deref(), Some(account.as_str()));
-    assert_eq!(caller.profile_id, Some(profile_id));
+    assert_eq!(caller.account.as_deref(), Some(account.as_str()));
+    assert_eq!(caller.profile, Some(ProfileId::new(profile_id)));
     assert!(!caller.profile_denied);
-    assert_eq!(caller.require_profile().unwrap().profile_id, profile_id);
+    assert_eq!(
+        caller.require_profile().unwrap().profile,
+        ProfileId::new(profile_id)
+    );
 
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", "")]).await;
-    assert_eq!(caller.profile_id, Some(profile_id));
+    assert_eq!(caller.profile, Some(ProfileId::new(profile_id)));
     assert!(!caller.profile_denied);
 }
 
@@ -57,7 +76,7 @@ async fn requires_a_choice_when_the_account_has_two_profiles() {
     let account = account_id.to_string();
 
     let caller = resolve(&pool, &[("x-user-id", &account)]).await;
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.profile, None);
     assert!(!caller.profile_denied);
     let status = caller.require_profile().unwrap_err();
     assert_eq!(status.code(), Code::FailedPrecondition);
@@ -75,11 +94,14 @@ async fn uses_the_requested_profile_of_the_account() {
 
     let first = first_id.to_string();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &first)]).await;
-    assert_eq!(caller.require_profile().unwrap().profile_id, first_id);
+    assert_eq!(
+        caller.require_profile().unwrap().profile,
+        ProfileId::new(first_id)
+    );
 
     let second = second_id.to_string().to_uppercase();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &second)]).await;
-    assert_eq!(caller.profile_id, Some(second_id));
+    assert_eq!(caller.profile, Some(ProfileId::new(second_id)));
     assert!(!caller.profile_denied);
 }
 
@@ -93,7 +115,7 @@ async fn denies_another_accounts_profile() {
     let other = other_id.to_string();
 
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &other)]).await;
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.profile, None);
     assert!(caller.profile_denied);
     let status = caller.require_profile().unwrap_err();
     assert_eq!(status.code(), Code::PermissionDenied);
@@ -125,7 +147,7 @@ async fn denies_a_disabled_profile_or_a_deactivated_account() {
         &[("x-user-id", &account), ("x-profile-id", &disabled)],
     )
     .await;
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.profile, None);
     assert!(caller.profile_denied);
     assert_eq!(
         caller.require_profile().unwrap_err().code(),
@@ -133,16 +155,16 @@ async fn denies_a_disabled_profile_or_a_deactivated_account() {
     );
 
     let caller = resolve(&pool, &[("x-user-id", &account)]).await;
-    assert_eq!(caller.profile_id, Some(kept_id));
+    assert_eq!(caller.profile, Some(ProfileId::new(kept_id)));
 
     deactivate_account(&pool, account_id).await;
     let kept = kept_id.to_string();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &kept)]).await;
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.profile, None);
     assert!(caller.profile_denied);
 
     let caller = resolve(&pool, &[("x-user-id", &account)]).await;
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.profile, None);
     assert!(!caller.profile_denied);
     let status = caller.require_profile().unwrap_err();
     assert_eq!(status.code(), Code::FailedPrecondition);
@@ -165,7 +187,7 @@ async fn denies_a_profile_id_that_is_not_a_uuid() {
     ];
     for form in &forms {
         let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", form)]).await;
-        assert_eq!(caller.profile_id, None, "{form}");
+        assert_eq!(caller.profile, None, "{form}");
         assert!(caller.profile_denied, "{form}");
         assert_eq!(
             caller.require_profile().unwrap_err().code(),
@@ -181,8 +203,8 @@ async fn keeps_an_account_id_that_is_not_a_uuid_without_a_profile() {
 
     for account in ["not-a-uuid", ""] {
         let caller = resolve(&pool, &[("x-user-id", account)]).await;
-        assert_eq!(caller.account_id.as_deref(), Some(account));
-        assert_eq!(caller.profile_id, None);
+        assert_eq!(caller.account.as_deref(), Some(account));
+        assert_eq!(caller.profile, None);
         assert!(!caller.profile_denied);
         assert_eq!(
             caller.require_profile().unwrap_err().code(),
@@ -204,23 +226,10 @@ async fn refuses_a_request_without_an_account() {
     let pool = pool().await;
 
     let caller = resolve(&pool, &[("x-profile-id", &Uuid::now_v7().to_string())]).await;
-    assert_eq!(caller.account_id, None);
-    assert_eq!(caller.profile_id, None);
+    assert_eq!(caller.account, None);
+    assert_eq!(caller.profile, None);
     assert!(!caller.profile_denied);
     let status = caller.require_profile().unwrap_err();
     assert_eq!(status.code(), Code::Unauthenticated);
     assert_eq!(status.message(), "Authentication required");
-}
-
-#[tokio::test]
-async fn keeps_the_request_id_from_the_header() {
-    let pool = pool().await;
-
-    let caller = resolve(&pool, &[("x-request-id", "request-1")]).await;
-    assert_eq!(caller.request_id, "request-1");
-
-    let first = resolve(&pool, &[]).await;
-    let second = resolve(&pool, &[]).await;
-    assert!(Uuid::parse_str(&first.request_id).is_ok());
-    assert_ne!(first.request_id, second.request_id);
 }

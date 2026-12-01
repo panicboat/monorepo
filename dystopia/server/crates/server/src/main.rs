@@ -1,7 +1,10 @@
+mod composition;
+mod vars;
+
 use std::process::ExitCode;
 
-use dystopia_server::vars::{VarError, Vars};
-use dystopia_server::{database, slices};
+use infrastructure::postgres;
+use vars::{VarError, Vars};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -22,7 +25,7 @@ async fn run() -> Result<(), String> {
         .map_err(invalid)?;
     let database_url = vars.required("DATABASE_URL").map_err(invalid)?;
 
-    let pool = database::connect(&database_url).await?;
-    let server = slices::server(&vars, &pool).await.map_err(invalid)?;
+    let pool = postgres::connect(&database_url).await?;
+    let server = composition::server(&vars, &pool).await.map_err(invalid)?;
     server.serve(bind_address).await
 }

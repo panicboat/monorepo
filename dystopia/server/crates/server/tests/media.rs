@@ -1,47 +1,34 @@
-use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::sync::Arc;
 
-use async_trait::async_trait;
-use dystopia_server::grpc::middleware::Middleware;
-use dystopia_server::slices::media::handler::MediaHandler;
-use dystopia_server::slices::media::repository::{MediaRepository, MediaRow};
-use dystopia_server::slices::media::storage::{Storage, StorageError};
-use dystopia_server::slices::profile::visibility::ProfileVisibility;
-use dystopia_server::stub::media::v1 as pb;
-use dystopia_server::stub::media::v1::media_service_client::MediaServiceClient;
-use dystopia_server::stub::media::v1::media_service_server::MediaServiceServer;
+use application::media::use_cases::{DeleteMedia, GetUploadUrl, RegisterMedia};
+use application::profile::use_cases::ResolveCaller;
+use infrastructure::postgres::media::PgMediaRepository;
+use infrastructure::postgres::profile::PgCallerProfiles;
+use infrastructure::system::SystemClock;
+use presentation::grpc::media::handlers::MediaHandler;
+use presentation::grpc::shared::Middleware;
+use presentation::grpc::stub::media::v1 as pb;
+use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
+use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::PgPool;
+use testing::FakeMediaStorage;
+use testing::postgres::{Cleanup, pool};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
-
-use crate::support::{Cleanup, FakeStorage, pool};
 
 const IMAGE: i32 = pb::MediaType::Image as i32;
 const VIDEO: i32 = pb::MediaType::Video as i32;
 
-struct RecordingStorage {
-    inner: Arc<FakeStorage>,
-    deleted: Mutex<Vec<String>>,
-}
-
-#[async_trait]
-impl Storage for RecordingStorage {
-    async fn upload_url(&self, key: &str, content_type: &str) -> Result<String, StorageError> {
-        self.inner.upload_url(key, content_type).await
-    }
-
-    async fn download_url(&self, key: &str, now: SystemTime) -> Result<String, StorageError> {
-        self.inner.download_url(key, now).await
-    }
-
-    async fn delete(&self, key: &str) -> Result<bool, StorageError> {
-        self.deleted.lock().unwrap().push(key.to_string());
-        self.inner.delete(key).await
-    }
-
-    async fn tag(&self, key: &str, tags: &[(&str, &str)]) -> Result<bool, StorageError> {
-        self.inner.tag(key, tags).await
-    }
+#[derive(sqlx::FromRow)]
+struct MediaRow {
+    media_type: String,
+    filename: Option<String>,
+    content_type: Option<String>,
+    size_bytes: Option<i64>,
+    media_key: Option<String>,
+    thumbnail_key: Option<String>,
+    uploader_profile_id: Option<Uuid>,
+    owner_account_id: Option<Uuid>,
 }
 
 #[derive(Clone, Copy)]
@@ -108,11 +95,25 @@ fn assert_status(status: &Status, code: Code, message: &str) {
 
 type Client = MediaServiceClient<Middleware<MediaServiceServer<MediaHandler>>>;
 
-fn media_client(pool: &PgPool, storage: Arc<dyn Storage>) -> Client {
-    let handler = MediaHandler::new(MediaRepository::new(pool.clone()), storage);
+fn media_client(pool: &PgPool, storage: Arc<FakeMediaStorage>) -> Client {
+    media_client_over(pool, pool, storage)
+}
+
+fn media_client_over(
+    lookup: &PgPool,
+    repository: &PgPool,
+    storage: Arc<FakeMediaStorage>,
+) -> Client {
+    let repository = Arc::new(PgMediaRepository::new(repository.clone()));
+    let handler = MediaHandler::new(
+        GetUploadUrl::new(storage.clone()),
+        RegisterMedia::new(repository.clone(), storage.clone(), Arc::new(SystemClock)),
+        DeleteMedia::new(repository, storage),
+    );
+    let profiles = Arc::new(PgCallerProfiles::new(lookup.clone()));
     MediaServiceClient::new(Middleware::new(
         MediaServiceServer::new(handler),
-        Arc::new(ProfileVisibility::new(pool.clone())),
+        Arc::new(ResolveCaller::new(profiles)),
         Arc::new(|_: &_| {}),
     ))
 }
@@ -120,26 +121,18 @@ fn media_client(pool: &PgPool, storage: Arc<dyn Storage>) -> Client {
 struct Fixture {
     pool: PgPool,
     cleanup: Cleanup,
-    fake: Arc<FakeStorage>,
-    storage: Arc<RecordingStorage>,
+    storage: Arc<FakeMediaStorage>,
     client: Client,
-    repo: MediaRepository,
 }
 
 impl Fixture {
     async fn new() -> Fixture {
         let pool = pool().await;
-        let fake = Arc::new(FakeStorage::new());
-        let storage = Arc::new(RecordingStorage {
-            inner: fake.clone(),
-            deleted: Mutex::new(Vec::new()),
-        });
+        let storage = Arc::new(FakeMediaStorage::new());
         Fixture {
             client: media_client(&pool, storage.clone()),
-            repo: MediaRepository::new(pool.clone()),
             pool,
             cleanup: Cleanup::new(),
-            fake,
             storage,
         }
     }
@@ -210,7 +203,14 @@ impl Fixture {
     }
 
     async fn row(&self, id: Uuid) -> Option<MediaRow> {
-        self.repo.find_by_id(id).await.unwrap()
+        sqlx::query_as(
+            "SELECT media_type, filename, content_type, size_bytes, media_key, thumbnail_key, \
+             uploader_profile_id, owner_account_id FROM media.files WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .unwrap()
     }
 
     async fn rows_of(&self, actor: Actor) -> i64 {
@@ -223,7 +223,7 @@ impl Fixture {
 
     fn tagged(&self) -> Vec<(String, Vec<(String, String)>)> {
         let mut tagged: Vec<_> = self
-            .fake
+            .storage
             .tagged
             .lock()
             .unwrap()
@@ -365,6 +365,35 @@ async fn tags_the_object_with_the_owning_account() {
 }
 
 #[tokio::test]
+async fn tags_the_object_with_the_account_as_received() {
+    let fx = Fixture::new().await;
+    let uploader = fx.actor().await;
+    let media_id = fx.media_id();
+    let uppercase = uploader.account.to_string().to_uppercase();
+    let key = key_for(uploader.profile, media_id, ".png");
+    let message = register_request(&media_id.to_string(), &key, IMAGE, "");
+
+    let registered = fx
+        .client
+        .clone()
+        .register_media(with_headers(message, &[("x-user-id", &uppercase)]))
+        .await
+        .expect("the media is registered")
+        .into_inner()
+        .media
+        .expect("the media is returned");
+
+    assert_eq!(registered.id, media_id.to_string());
+    assert_eq!(
+        fx.tagged(),
+        [(key, vec![("owner-account-id".to_string(), uppercase)])]
+    );
+    let row = fx.row(media_id).await.expect("the row exists");
+    assert_eq!(row.uploader_profile_id, Some(uploader.profile));
+    assert_eq!(row.owner_account_id, Some(uploader.account));
+}
+
+#[tokio::test]
 async fn registers_only_a_key_issued_to_the_profile() {
     let fx = Fixture::new().await;
     let uploader = fx.actor().await;
@@ -463,7 +492,7 @@ async fn refuses_a_file_that_was_never_uploaded() {
     let fx = Fixture::new().await;
     let uploader = fx.actor().await;
     let media_id = fx.media_id();
-    fx.fake
+    fx.storage
         .missing_keys
         .lock()
         .unwrap()
@@ -490,7 +519,7 @@ async fn answers_internal_when_the_storage_fails_to_tag() {
     let fx = Fixture::new().await;
     let uploader = fx.actor().await;
     let media_id = fx.media_id();
-    fx.fake
+    fx.storage
         .erroring_tags
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
@@ -530,7 +559,7 @@ async fn keeps_the_row_when_a_file_cannot_be_deleted() {
     let media_id = fx.media_id();
     let thumbnail = key_for(uploader.profile, Uuid::now_v7(), ".jpg");
     fx.register_as(uploader, IMAGE, media_id, &thumbnail).await;
-    fx.fake
+    fx.storage
         .failing_deletes
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
@@ -547,7 +576,7 @@ async fn answers_internal_when_the_storage_fails_to_delete() {
     let media_id = fx.media_id();
     let thumbnail = key_for(uploader.profile, Uuid::now_v7(), ".jpg");
     fx.register_as(uploader, IMAGE, media_id, &thumbnail).await;
-    fx.fake
+    fx.storage
         .erroring_deletes
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
@@ -687,4 +716,35 @@ async fn answers_internal_without_details_when_the_database_fails() {
         .unwrap_err();
 
     assert_status(&status, Code::Internal, "Internal error");
+}
+
+#[tokio::test]
+async fn answers_internal_without_details_when_the_repository_fails() {
+    let fx = Fixture::new().await;
+    let uploader = fx.actor().await;
+    let media_id = fx.media_id();
+    let closed = pool().await;
+    closed.close().await;
+    let mut client = media_client_over(&fx.pool, &closed, fx.storage.clone());
+    let key = key_for(uploader.profile, media_id, ".png");
+
+    let register = client
+        .register_media(uploader.request(register_request(&media_id.to_string(), &key, IMAGE, "")))
+        .await
+        .unwrap_err();
+    let delete = client
+        .delete_media(uploader.request(pb::DeleteMediaRequest {
+            id: media_id.to_string(),
+        }))
+        .await
+        .unwrap_err();
+
+    for status in [register, delete] {
+        assert_status(&status, Code::Internal, "Internal error");
+        assert!(status.details().is_empty(), "{status:?}");
+        assert!(
+            status.metadata().get("error-reason").is_none(),
+            "{status:?}"
+        );
+    }
 }

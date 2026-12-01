@@ -1,13 +1,20 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::slices::media::storage::Storage;
-use crate::slices::media::storage::local::LocalStorage;
-use crate::slices::media::storage::s3::S3Storage;
+use application::media::ports::MediaStorage;
+use application::media::use_cases::{DeleteMedia, GetUploadUrl, RegisterMedia};
+use infrastructure::local::media::LocalMediaStorage;
+use infrastructure::postgres::media::PgMediaRepository;
+use infrastructure::s3::media::S3MediaStorage;
+use infrastructure::system::SystemClock;
+use presentation::grpc::media::handlers::MediaHandler;
+use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
+use sqlx::PgPool;
+
 use crate::vars::{VarError, Vars};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StorageConfig {
+enum StorageConfig {
     Local {
         app_url: String,
         uploads_dir: PathBuf,
@@ -19,7 +26,7 @@ pub enum StorageConfig {
 }
 
 impl StorageConfig {
-    pub fn from_vars(vars: &Vars) -> Result<StorageConfig, VarError> {
+    fn from_vars(vars: &Vars) -> Result<StorageConfig, VarError> {
         match vars.or("MEDIA_STORAGE", "local").as_str() {
             "local" => Ok(StorageConfig::Local {
                 app_url: vars.or("APP_URL", "http://localhost:3000"),
@@ -39,18 +46,31 @@ impl StorageConfig {
         }
     }
 
-    pub async fn build(self) -> Arc<dyn Storage> {
+    async fn build(self) -> Arc<dyn MediaStorage> {
         match self {
             StorageConfig::Local {
                 app_url,
                 uploads_dir,
-            } => Arc::new(LocalStorage {
-                app_url,
-                uploads_dir,
-            }),
-            StorageConfig::S3 { bucket, region } => Arc::new(S3Storage::new(bucket, region).await),
+            } => Arc::new(LocalMediaStorage::new(app_url, uploads_dir)),
+            StorageConfig::S3 { bucket, region } => {
+                Arc::new(S3MediaStorage::new(bucket, region).await)
+            }
         }
     }
+}
+
+pub async fn service(
+    vars: &Vars,
+    pool: &PgPool,
+) -> Result<MediaServiceServer<MediaHandler>, VarError> {
+    let storage = StorageConfig::from_vars(vars)?.build().await;
+    let repository = Arc::new(PgMediaRepository::new(pool.clone()));
+    let handler = MediaHandler::new(
+        GetUploadUrl::new(storage.clone()),
+        RegisterMedia::new(repository.clone(), storage.clone(), Arc::new(SystemClock)),
+        DeleteMedia::new(repository, storage),
+    );
+    Ok(MediaServiceServer::new(handler))
 }
 
 #[cfg(test)]
