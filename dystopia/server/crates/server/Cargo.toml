@@ -8,6 +8,7 @@ async-trait.workspace = true
 aws-config.workspace = true
 aws-sdk-s3.workspace = true
 chrono.workspace = true
+domain.workspace = true
 prost.workspace = true
 regex.workspace = true
 serde.workspace = true

@@ -927,6 +927,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "domain"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "regex",
+ "uuid",
+]
+
+[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -946,6 +955,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-s3",
  "chrono",
+ "domain",
  "prost",
  "regex",
  "serde",

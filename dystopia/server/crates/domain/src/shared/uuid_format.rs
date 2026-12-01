@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
-use ::uuid::Uuid;
 use regex::Regex;
+use uuid::Uuid;
 
 // Uuid::parse_str also accepts the simple, braced and urn forms, which Ruby's UUID_FORMAT rejects.
 static UUID_FORMAT: LazyLock<Regex> = LazyLock::new(|| {

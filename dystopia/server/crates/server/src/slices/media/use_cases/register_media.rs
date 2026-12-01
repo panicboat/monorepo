@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use domain::media::values::{MediaId, MediaKey};
+use domain::profile::values::ProfileId;
 use uuid::Uuid;
 
-use crate::slices::media::key::{issued_to, owned_by};
 use crate::slices::media::repository::{MediaRepository, MediaRow, NewMedia};
 use crate::slices::media::storage::{Storage, StorageError};
-use crate::types;
 
 const OWNER_TAG: &str = "owner-account-id";
 
@@ -47,14 +47,15 @@ impl RegisterMedia {
     }
 
     pub async fn call(&self, input: RegisterMediaInput) -> Result<MediaRow, RegisterMediaError> {
-        let profile = input.profile_id.to_string();
-        let media_id = types::uuid::parse(&input.media_id)
-            .filter(|_| issued_to(&input.media_key, &profile, &input.media_id))
-            .ok_or(RegisterMediaError::KeyNotIssued)?;
+        let profile = ProfileId::new(input.profile_id);
+        let media_id = MediaId::parse(&input.media_id)
+            .filter(|_| MediaKey::issued_to(&input.media_key, profile, &input.media_id).is_some())
+            .ok_or(RegisterMediaError::KeyNotIssued)?
+            .as_uuid();
         if input
             .thumbnail_key
             .as_deref()
-            .is_some_and(|key| !owned_by(key, &profile))
+            .is_some_and(|key| MediaKey::owned_by(key, profile).is_none())
         {
             return Err(RegisterMediaError::KeyNotIssued);
         }

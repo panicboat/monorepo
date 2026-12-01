@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use domain::media::values::MediaId;
 use uuid::Uuid;
 
 use crate::slices::media::repository::MediaRepository;
 use crate::slices::media::storage::{Storage, StorageError};
-use crate::types;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeleteMediaError {
@@ -31,7 +31,9 @@ impl DeleteMedia {
     }
 
     pub async fn call(&self, id: &str, profile_id: Uuid) -> Result<(), DeleteMediaError> {
-        let id = types::uuid::parse(id).ok_or(DeleteMediaError::NotFound)?;
+        let id = MediaId::parse(id)
+            .ok_or(DeleteMediaError::NotFound)?
+            .as_uuid();
         let row = self
             .repo
             .find_by_id(id)

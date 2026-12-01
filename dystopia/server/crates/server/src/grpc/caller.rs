@@ -1,9 +1,8 @@
 use async_trait::async_trait;
+use domain::shared::uuid_format;
 use tonic::metadata::{MetadataMap, MetadataValue};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
-
-use crate::types;
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
 const USER_ID_HEADER: &str = "x-user-id";
@@ -120,7 +119,7 @@ async fn only_visible_profile(
     lookup: &dyn ProfileLookup,
     account_id: &str,
 ) -> Result<Option<Uuid>, LookupError> {
-    let Some(account_id) = types::uuid::parse(account_id) else {
+    let Some(account_id) = uuid_format::parse(account_id) else {
         return Ok(None);
     };
     lookup.only_visible_id_of(account_id).await
@@ -131,7 +130,7 @@ async fn requested_profile(
     requested: &str,
     account_id: &str,
 ) -> Result<Option<Uuid>, LookupError> {
-    let Some(profile_id) = types::uuid::parse(requested) else {
+    let Some(profile_id) = uuid_format::parse(requested) else {
         return Ok(None);
     };
     let owner = lookup.visible_owner_of(profile_id).await?;

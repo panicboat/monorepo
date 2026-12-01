@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
+use domain::media::values::{MediaId, MediaKey, UploadContentType};
+use domain::profile::values::ProfileId;
 use uuid::Uuid;
 
-use crate::slices::media::key::{extension_of, key_for, upload_content_type_allowed};
 use crate::slices::media::storage::{Storage, StorageError};
 
 #[derive(Debug)]
@@ -35,20 +36,19 @@ impl GetUploadUrl {
         content_type: &str,
         profile_id: Uuid,
     ) -> Result<UploadTarget, GetUploadUrlError> {
-        if filename.is_empty() || !upload_content_type_allowed(content_type) {
+        if filename.is_empty() || UploadContentType::parse(content_type).is_none() {
             return Err(GetUploadUrlError::InvalidInput);
         }
-        let media_id = Uuid::now_v7();
-        let media_key = key_for(
-            &profile_id.to_string(),
-            &media_id.to_string(),
-            &extension_of(filename),
-        );
-        let upload_url = self.storage.upload_url(&media_key, content_type).await?;
+        let media_id = MediaId::generate();
+        let media_key = MediaKey::issue(ProfileId::new(profile_id), media_id, filename);
+        let upload_url = self
+            .storage
+            .upload_url(media_key.as_str(), content_type)
+            .await?;
         Ok(UploadTarget {
             upload_url,
-            media_key,
-            media_id,
+            media_key: media_key.as_str().to_string(),
+            media_id: media_id.as_uuid(),
         })
     }
 }
