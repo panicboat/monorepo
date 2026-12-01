@@ -20,6 +20,7 @@ on:
       - '!dystopia/lambda/**/tests/**'
       - '!dystopia/server/crates/*/tests/**'
       - '!dystopia/server/crates/*/src/**/tests.rs'
+      - '!dystopia/server/crates/testing/**'
   workflow_dispatch: {}
 
 concurrency:
