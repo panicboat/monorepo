@@ -13,9 +13,9 @@ use presentation::grpc::shared::{AccessLog, Middleware};
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
 use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
 use testing::{FakeCallerProfiles, FakeMediaRepository, FakeMediaStorage, FixedClock};
+use tonic::Request;
 use tonic::body::Body;
 use tonic::codegen::{Service as TowerService, http};
-use tonic::{Request, Status};
 
 pub const ACCOUNT: &str = "0190a000-0000-7000-8000-0000000000c1";
 pub const PROFILE: &str = "0190a000-0000-7000-8000-000000000001";
@@ -67,13 +67,6 @@ pub fn with_headers<T>(message: T, headers: &[(&'static str, &str)]) -> Request<
         request.metadata_mut().insert(*name, value.parse().unwrap());
     }
     request
-}
-
-pub fn reason(status: &Status) -> Option<&str> {
-    status
-        .metadata()
-        .get("error-reason")
-        .map(|value| value.to_str().unwrap())
 }
 
 pub struct Harness {

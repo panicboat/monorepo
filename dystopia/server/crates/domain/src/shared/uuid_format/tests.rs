@@ -1,5 +1,4 @@
-use domain::shared::uuid_format::parse;
-use uuid::Uuid;
+use super::*;
 
 const ID: &str = "0190a000-0000-7000-8000-0000000000ab";
 

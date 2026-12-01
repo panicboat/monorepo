@@ -16,3 +16,6 @@ pub fn parse(value: &str) -> Option<Uuid> {
         None
     }
 }
+
+#[cfg(test)]
+mod tests;

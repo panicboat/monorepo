@@ -1,5 +1,5 @@
 mod access_log;
-pub mod caller;
+pub(crate) mod caller;
 mod middleware;
 mod rpc_name;
 mod server;

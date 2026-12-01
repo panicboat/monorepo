@@ -1,1 +1,1 @@
-pub mod uuid_format;
+pub(crate) mod uuid_format;

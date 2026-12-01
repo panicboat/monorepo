@@ -1,15 +1,47 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use application::profile::use_cases::{ActingProfile, Caller, CallerError};
-use presentation::grpc::shared::caller::{acting_profile, request_id, resolve_caller};
+use domain::identity::values::AccountId;
+use domain::profile::values::ProfileId;
 use testing::FakeCallerProfiles;
 use tonic::codegen::http::{HeaderMap, HeaderValue};
-use tonic::metadata::MetadataMap;
-use tonic::{Code, Request};
-use uuid::Uuid;
 
-use crate::support::{ACCOUNT, Harness, OTHER_PROFILE, PROFILE, account, profile, reason};
+use super::*;
+
+const ACCOUNT: &str = "0190a000-0000-7000-8000-0000000000c1";
+const PROFILE: &str = "0190a000-0000-7000-8000-000000000001";
+const OTHER_PROFILE: &str = "0190a000-0000-7000-8000-000000000002";
+
+fn account() -> AccountId {
+    AccountId::parse(ACCOUNT).unwrap()
+}
+
+fn profile(value: &str) -> ProfileId {
+    ProfileId::parse(value).unwrap()
+}
+
+fn reason(status: &Status) -> Option<&str> {
+    status
+        .metadata()
+        .get("error-reason")
+        .map(|value| value.to_str().unwrap())
+}
+
+struct Harness {
+    profiles: Arc<FakeCallerProfiles>,
+}
+
+impl Harness {
+    fn new() -> Harness {
+        let profiles = Arc::new(FakeCallerProfiles::new());
+        profiles.add(account(), profile(PROFILE));
+        Harness { profiles }
+    }
+
+    fn resolve_caller(&self) -> Arc<ResolveCaller> {
+        Arc::new(ResolveCaller::new(self.profiles.clone()))
+    }
+}
 
 fn metadata(entries: &[(&'static str, &[u8])]) -> MetadataMap {
     let mut headers = HeaderMap::new();
@@ -189,7 +221,7 @@ async fn resolves_the_requested_profile_among_several() {
 async fn fails_when_the_profiles_cannot_be_read() {
     let profiles = Arc::new(FakeCallerProfiles::new());
     profiles.erroring.store(true, Ordering::SeqCst);
-    let resolve = application::profile::use_cases::ResolveCaller::new(profiles);
+    let resolve = ResolveCaller::new(profiles);
 
     let error = resolve_caller(&resolve, &metadata(&[("x-user-id", ACCOUNT.as_bytes())]))
         .await

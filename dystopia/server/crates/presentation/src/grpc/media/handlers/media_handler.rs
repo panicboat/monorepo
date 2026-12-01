@@ -116,6 +116,3 @@ fn kind_of(media_type: i32) -> MediaKind {
         Ok(pb::MediaType::Unspecified) | Err(_) => MediaKind::Unknown,
     }
 }
-
-#[cfg(test)]
-mod tests;

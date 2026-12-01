@@ -187,6 +187,33 @@ async fn passes_the_media_type_to_the_use_case_and_back() {
 }
 
 #[tokio::test]
+async fn reads_media_types_as_kinds() {
+    let harness = Harness::new();
+    let cases = [
+        (1, MediaKind::Image),
+        (2, MediaKind::Video),
+        (0, MediaKind::Unknown),
+        (99, MediaKind::Unknown),
+        (-1, MediaKind::Unknown),
+    ];
+
+    for (index, (sent, kind)) in cases.into_iter().enumerate() {
+        let media_id = format!("0190a000-0000-7000-8000-0000000000e{index}");
+        let key = key_for(PROFILE, &media_id, ".png");
+
+        harness
+            .register(register_request(&media_id, &key, sent, ""))
+            .await
+            .unwrap();
+
+        let stored = harness
+            .repository
+            .stored(MediaId::parse(&media_id).unwrap());
+        assert_eq!(stored.unwrap().kind, kind, "sent {sent}");
+    }
+}
+
+#[tokio::test]
 async fn tags_the_object_with_the_account_as_received() {
     let harness = Harness::new();
     let uppercase = ACCOUNT.to_uppercase();

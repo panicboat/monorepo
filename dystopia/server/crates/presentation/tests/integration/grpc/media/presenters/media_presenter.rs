@@ -34,17 +34,13 @@ fn view(media: Media) -> MediaView {
 
 #[test]
 fn maps_kinds_to_media_types() {
+    let media_type_of = |kind| MediaPresenter::media(&view(Media { kind, ..media() })).media_type;
+
+    assert_eq!(media_type_of(MediaKind::Image), pb::MediaType::Image as i32);
+    assert_eq!(media_type_of(MediaKind::Video), pb::MediaType::Video as i32);
     assert_eq!(
-        MediaPresenter::media_type_of(MediaKind::Image),
-        pb::MediaType::Image
-    );
-    assert_eq!(
-        MediaPresenter::media_type_of(MediaKind::Video),
-        pb::MediaType::Video
-    );
-    assert_eq!(
-        MediaPresenter::media_type_of(MediaKind::Unknown),
-        pb::MediaType::Unspecified
+        media_type_of(MediaKind::Unknown),
+        pb::MediaType::Unspecified as i32
     );
 }
 

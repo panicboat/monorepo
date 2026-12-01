@@ -22,7 +22,7 @@ impl MediaPresenter {
         }
     }
 
-    pub fn media_type_of(kind: MediaKind) -> pb::MediaType {
+    fn media_type_of(kind: MediaKind) -> pb::MediaType {
         match kind {
             MediaKind::Image => pb::MediaType::Image,
             MediaKind::Video => pb::MediaType::Video,

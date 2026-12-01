@@ -1,39 +1,96 @@
+use std::ops::Deref;
 use std::sync::Arc;
 
-use application::profile::use_cases::{ActingProfile, Caller, ResolveCaller};
+use application::media::use_cases::{DeleteMedia, GetUploadUrl, RegisterMedia};
+use application::profile::use_cases::{Caller, ResolveCaller};
 use domain::profile::values::ProfileId;
 use infrastructure::postgres::profile::PgCallerProfiles;
-use presentation::grpc::shared::caller::{acting_profile, resolve_caller};
+use infrastructure::system::SystemClock;
+use presentation::grpc::media::handlers::MediaHandler;
+use presentation::grpc::shared::Middleware;
+use presentation::grpc::stub::media::v1 as pb;
+use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
+use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::PgPool;
 use testing::postgres::{Cleanup, deactivate_account, disable_profile, pool};
-use tonic::metadata::MetadataMap;
+use testing::{FakeMediaRepository, FakeMediaStorage};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
 
-fn metadata(entries: &[(&'static str, &str)]) -> MetadataMap {
-    let mut map = MetadataMap::new();
+type Entries<'a> = &'a [(&'static str, &'a str)];
+
+fn header(entries: Entries, name: &str) -> Option<String> {
+    entries
+        .iter()
+        .find(|(entry, _)| *entry == name)
+        .map(|(_, value)| value.to_string())
+}
+
+fn resolve_caller(pool: &PgPool) -> Arc<ResolveCaller> {
+    let profiles = Arc::new(PgCallerProfiles::new(pool.clone()));
+    Arc::new(ResolveCaller::new(profiles))
+}
+
+// The acting profile is only reachable through a service behind the middleware, so GetUploadUrl stands in for any RPC.
+async fn acting_profile(pool: &PgPool, entries: Entries<'_>) -> Result<ProfileId, Status> {
+    let storage = Arc::new(FakeMediaStorage::new());
+    let repository = Arc::new(FakeMediaRepository::new());
+    let handler = MediaHandler::new(
+        GetUploadUrl::new(storage.clone()),
+        RegisterMedia::new(repository.clone(), storage.clone(), Arc::new(SystemClock)),
+        DeleteMedia::new(repository, storage),
+    );
+    let mut client = MediaServiceClient::new(Middleware::new(
+        MediaServiceServer::new(handler),
+        resolve_caller(pool),
+        Arc::new(|_: &_| {}),
+    ));
+    let mut request = Request::new(pb::GetUploadUrlRequest {
+        filename: "a.png".to_string(),
+        content_type: "image/png".to_string(),
+        media_type: pb::MediaType::Image as i32,
+    });
     for (name, value) in entries {
-        map.insert(*name, value.parse().unwrap());
+        request.metadata_mut().insert(*name, value.parse().unwrap());
     }
-    map
+    let issued = client.get_upload_url(request).await?.into_inner();
+    let profile = issued.media_key.split('/').nth(1);
+    Ok(
+        ProfileId::parse(profile.expect("the key names the profile"))
+            .expect("the profile is a UUID"),
+    )
 }
 
-async fn resolve(pool: &PgPool, entries: &[(&'static str, &str)]) -> Caller {
-    let profiles = ResolveCaller::new(Arc::new(PgCallerProfiles::new(pool.clone())));
-    resolve_caller(&profiles, &metadata(entries))
+struct Resolved {
+    caller: Caller,
+    acting: Result<ProfileId, Status>,
+}
+
+impl Deref for Resolved {
+    type Target = Caller;
+
+    fn deref(&self) -> &Caller {
+        &self.caller
+    }
+}
+
+impl Resolved {
+    fn require_profile(&self) -> Result<ProfileId, Status> {
+        self.acting.clone()
+    }
+}
+
+async fn resolve(pool: &PgPool, entries: Entries<'_>) -> Resolved {
+    let caller = resolve_caller(pool)
+        .call(
+            header(entries, "x-user-id"),
+            header(entries, "x-profile-id"),
+        )
         .await
-        .expect("the caller is resolved")
-}
-
-trait RequireProfile {
-    fn require_profile(&self) -> Result<ActingProfile, Status>;
-}
-
-impl RequireProfile for Caller {
-    fn require_profile(&self) -> Result<ActingProfile, Status> {
-        let mut request = Request::new(());
-        request.extensions_mut().insert(self.clone());
-        acting_profile(&request)
+        .expect("the caller is resolved");
+    Resolved {
+        caller,
+        acting: acting_profile(pool, entries).await,
     }
 }
 
@@ -58,7 +115,7 @@ async fn uses_the_only_visible_profile_without_a_header() {
     assert_eq!(caller.profile, Some(ProfileId::new(profile_id)));
     assert!(!caller.profile_denied);
     assert_eq!(
-        caller.require_profile().unwrap().profile,
+        caller.require_profile().unwrap(),
         ProfileId::new(profile_id)
     );
 
@@ -94,10 +151,7 @@ async fn uses_the_requested_profile_of_the_account() {
 
     let first = first_id.to_string();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &first)]).await;
-    assert_eq!(
-        caller.require_profile().unwrap().profile,
-        ProfileId::new(first_id)
-    );
+    assert_eq!(caller.require_profile().unwrap(), ProfileId::new(first_id));
 
     let second = second_id.to_string().to_uppercase();
     let caller = resolve(&pool, &[("x-user-id", &account), ("x-profile-id", &second)]).await;

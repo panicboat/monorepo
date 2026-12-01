@@ -64,3 +64,6 @@ fn header(metadata: &MetadataMap, name: &str) -> Option<String> {
         .get(name)
         .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
 }
+
+#[cfg(test)]
+mod tests;
