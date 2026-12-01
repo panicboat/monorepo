@@ -98,6 +98,9 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
 | `server` | 起動、設定、依存の組み立て | すべて | 制限しない |
 
 - `presentation` と `infrastructure` は互いを使わない。
+- これらとは別に、テスト専用の crate `testing` を置く。
+  - 偽の port と、テスト用の DB の準備を持つ。
+  - dev-dependencies からだけ使い、本番のバイナリには入らない。
 - `server` のバイナリの名前は `dystopia-server` のままにする。
 - 外部 crate の版は、workspace の `Cargo.toml` の 1 か所に書く。
 - `domain` と `application` の依存が表のとおりかを、テストで検査する。
@@ -271,6 +274,10 @@ pub trait ReviewRepository: Send + Sync {
 | `presentation` | status と応答の変換、middleware | 偽の port |
 | `server` | 組み立てたサーバーの挙動、crate の依存 | Postgres、gRPC |
 
+- `domain` のテストは同じファイルの中に置き、ほかの crate のテストは `tests/` に置く。
+  - 1 つの関数だけを確かめるテストは、どの crate でも同じファイルの中でよい。
+  - `testing` は `tests/` からだけ使う。
+    - `src/` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
 - 試作のテストのうち gRPC 越しの挙動を確かめるものは、アサーションを変えずに残す。
 
 ## Applying to media
