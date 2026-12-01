@@ -1,3 +1,3 @@
-mod caller_profiles;
 mod connect;
-mod media_repository;
+mod media;
+mod profile;

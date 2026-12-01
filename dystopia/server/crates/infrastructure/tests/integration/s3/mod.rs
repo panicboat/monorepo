@@ -1,1 +1,1 @@
-mod media_storage;
+mod media;

@@ -7,7 +7,7 @@ use application::media::ports::MediaStorage;
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::retry::RetryConfig;
 use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use domain::media::values::{MediaKey, UploadContentType};
 use infrastructure::s3::media::S3MediaStorage;
 
@@ -136,6 +136,32 @@ async fn s3_download_url_is_signed_at_the_hour() {
     assert_eq!(query["X-Amz-Expires"], "7200");
     assert_eq!(first, second);
     assert_ne!(first, next_hour);
+}
+
+async fn signed_at(now: &str) -> DateTime<Utc> {
+    let url = s3()
+        .download_url(&key("media/p/m.png"), at(now))
+        .await
+        .unwrap();
+    NaiveDateTime::parse_from_str(&query_of(&url)["X-Amz-Date"], "%Y%m%dT%H%M%SZ")
+        .unwrap()
+        .and_utc()
+}
+
+#[tokio::test]
+async fn signing_time_rounds_down_to_the_hour() {
+    assert_eq!(
+        signed_at("2026-11-28T10:59:59Z").await,
+        at("2026-11-28T10:00:00Z")
+    );
+    assert_eq!(
+        signed_at("2026-11-28T10:00:00Z").await,
+        at("2026-11-28T10:00:00Z")
+    );
+    assert_eq!(
+        signed_at("2026-11-28T11:00:00Z").await,
+        at("2026-11-28T11:00:00Z")
+    );
 }
 
 #[tokio::test]

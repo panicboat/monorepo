@@ -150,28 +150,3 @@ impl MediaStorage for S3MediaStorage {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn at(rfc3339: &str) -> SystemTime {
-        DateTime::parse_from_rfc3339(rfc3339).unwrap().into()
-    }
-
-    #[test]
-    fn signing_time_rounds_down_to_the_hour() {
-        assert_eq!(
-            signing_time(at("2026-11-28T10:59:59Z")),
-            at("2026-11-28T10:00:00Z")
-        );
-        assert_eq!(
-            signing_time(at("2026-11-28T10:00:00Z")),
-            at("2026-11-28T10:00:00Z")
-        );
-        assert_eq!(
-            signing_time(at("2026-11-28T11:00:00Z")),
-            at("2026-11-28T11:00:00Z")
-        );
-    }
-}

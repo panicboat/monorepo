@@ -2,7 +2,6 @@
 name = "dystopia-server"
 version = "0.1.0"
 edition.workspace = true
-autotests = false
 
 [dependencies]
 application.workspace = true
@@ -19,7 +18,3 @@ testing.workspace = true
 tonic.workspace = true
 url.workspace = true
 uuid.workspace = true
-
-[[test]]
-name = "main"
-path = "tests/main.rs"
