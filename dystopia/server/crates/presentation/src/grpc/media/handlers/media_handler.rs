@@ -1,10 +1,10 @@
-use async_trait::async_trait;
-use tonic::{Request, Response, Status};
-
 use application::media::use_cases::{
     DeleteMedia, DeleteMediaError, GetUploadUrl, GetUploadUrlError, RegisterMedia,
     RegisterMediaError, RegisterMediaInput,
 };
+use async_trait::async_trait;
+use domain::media::values::MediaKind;
+use tonic::{Request, Response, Status};
 
 use crate::grpc::media::presenters::MediaPresenter;
 use crate::grpc::shared::caller::acting_profile;
@@ -67,7 +67,7 @@ impl MediaService for MediaHandler {
             acting,
             media_id: message.media_id,
             key: message.media_key,
-            kind: MediaPresenter::kind_of(message.media_type),
+            kind: kind_of(message.media_type),
             filename: message.filename,
             content_type: message.content_type,
             size_bytes: message.size_bytes,
@@ -106,4 +106,27 @@ impl MediaService for MediaHandler {
 
 fn invalid_input() -> Status {
     Status::invalid_argument("Invalid input")
+}
+
+fn kind_of(media_type: i32) -> MediaKind {
+    match pb::MediaType::try_from(media_type) {
+        Ok(pb::MediaType::Image) => MediaKind::Image,
+        Ok(pb::MediaType::Video) => MediaKind::Video,
+        // FALLBACK: Map unspecified and out-of-range values to the unknown kind.
+        Ok(pb::MediaType::Unspecified) | Err(_) => MediaKind::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_media_types_as_kinds() {
+        assert_eq!(kind_of(1), MediaKind::Image);
+        assert_eq!(kind_of(2), MediaKind::Video);
+        assert_eq!(kind_of(0), MediaKind::Unknown);
+        assert_eq!(kind_of(99), MediaKind::Unknown);
+        assert_eq!(kind_of(-1), MediaKind::Unknown);
+    }
 }

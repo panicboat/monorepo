@@ -12,10 +12,11 @@ use tonic::transport::Server;
 use tonic::transport::server::TcpIncoming;
 
 use crate::grpc::shared::access_log::AccessLogEntry;
-use crate::grpc::shared::middleware::Middleware;
+use crate::grpc::shared::middleware::{AccessLog, Middleware};
 
 pub struct GrpcServer {
     resolve_caller: Arc<ResolveCaller>,
+    access_log: Arc<AccessLog>,
     routes: RoutesBuilder,
 }
 
@@ -23,8 +24,14 @@ impl GrpcServer {
     pub fn new(resolve_caller: Arc<ResolveCaller>) -> GrpcServer {
         GrpcServer {
             resolve_caller,
+            access_log: Arc::new(AccessLogEntry::emit),
             routes: RoutesBuilder::default(),
         }
+    }
+
+    // Applies to the services added after it, so a caller sets it before the first add.
+    pub fn with_access_log(self, access_log: Arc<AccessLog>) -> GrpcServer {
+        GrpcServer { access_log, ..self }
     }
 
     // The only way to add a service, so none can be served without the middleware.
@@ -41,7 +48,7 @@ impl GrpcServer {
         self.routes.add_service(Middleware::new(
             service,
             self.resolve_caller.clone(),
-            Arc::new(AccessLogEntry::emit),
+            self.access_log.clone(),
         ));
     }
 
@@ -50,7 +57,13 @@ impl GrpcServer {
         let listener = TcpListener::bind(bind_address)
             .await
             .map_err(|error| format!("failed to bind {bind_address}: {error}"))?;
-        let local_address = listener.local_addr().unwrap_or(bind_address);
+        self.serve_on(listener).await
+    }
+
+    pub async fn serve_on(self, listener: TcpListener) -> Result<(), String> {
+        let local_address = listener
+            .local_addr()
+            .map_err(|error| format!("failed to read the bound address: {error}"))?;
         eprintln!("serving on {local_address}");
         Server::builder()
             .add_routes(self.routes.routes())

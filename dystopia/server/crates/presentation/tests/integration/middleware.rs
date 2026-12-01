@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use presentation::grpc::shared::{AccessLog, AccessLogEntry};
@@ -10,7 +10,9 @@ use tonic::codegen::{Service, http};
 use tonic::{Code, Status};
 use uuid::Uuid;
 
-use crate::support::{ACCOUNT, Harness, PROFILE, Service as MediaServer, with_headers};
+use crate::support::{
+    ACCOUNT, CountedService, Harness, OTHER_PROFILE, PROFILE, account, profile, with_headers,
+};
 
 type Logged = (
     String,
@@ -24,12 +26,15 @@ type Logged = (
 struct Fixture {
     harness: Harness,
     log: Arc<Mutex<Vec<Logged>>>,
-    service: MediaServer,
+    service: CountedService,
+    inner_calls: Arc<AtomicUsize>,
 }
 
 impl Fixture {
     fn new(fails: bool) -> Fixture {
         let harness = Harness::new();
+        // A second profile, so the x-profile-id header decides which one acts.
+        harness.profiles.add(account(), profile(OTHER_PROFILE));
         harness.profiles.erroring.store(fails, Ordering::SeqCst);
         let log = Arc::new(Mutex::new(Vec::new()));
         let written = log.clone();
@@ -43,11 +48,12 @@ impl Fixture {
                 entry.error.clone(),
             ));
         });
-        let service = harness.service(access_log);
+        let (service, inner_calls) = harness.counted_service(access_log);
         Fixture {
             harness,
             log,
             service,
+            inner_calls,
         }
     }
 
@@ -87,6 +93,7 @@ async fn hands_the_caller_to_the_service_and_logs_the_rpc_once() {
 
     assert!(issued.media_key.contains(PROFILE));
     assert_eq!(*fx.log.lock().unwrap(), [fx.logged("get_upload_url", None)]);
+    assert_eq!(fx.inner_calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -114,6 +121,7 @@ async fn answers_internal_and_logs_when_the_caller_cannot_be_looked_up() {
     let mut expected = fx.logged("get_upload_url", Some(("Internal error", "Internal")));
     (expected.3, expected.4) = (None, None);
     assert_eq!(*fx.log.lock().unwrap(), [expected]);
+    assert_eq!(fx.inner_calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -133,6 +141,7 @@ async fn logs_an_rpc_the_service_does_not_have() {
     assert_eq!(status.code(), Code::Unimplemented);
     let error = Some(("", "Unimplemented"));
     assert_eq!(*fx.log.lock().unwrap(), [fx.logged("no_such_rpc", error)]);
+    assert_eq!(fx.inner_calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -170,6 +179,7 @@ async fn hands_an_anonymous_caller_to_the_service_and_logs_no_account() {
 #[tokio::test]
 async fn logs_the_account_as_received_and_the_profile_as_resolved() {
     let fx = Fixture::new(false);
+    fx.harness.profiles.hide_profile(profile(OTHER_PROFILE));
     let uppercase = ACCOUNT.to_uppercase();
     let request = with_headers(
         upload_request("a.png"),

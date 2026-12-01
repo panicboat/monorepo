@@ -22,15 +22,6 @@ impl MediaPresenter {
         }
     }
 
-    pub fn kind_of(media_type: i32) -> MediaKind {
-        match pb::MediaType::try_from(media_type) {
-            Ok(pb::MediaType::Image) => MediaKind::Image,
-            Ok(pb::MediaType::Video) => MediaKind::Video,
-            // FALLBACK: Map unspecified and out-of-range values to the unknown kind.
-            Ok(pb::MediaType::Unspecified) | Err(_) => MediaKind::Unknown,
-        }
-    }
-
     pub fn media_type_of(kind: MediaKind) -> pb::MediaType {
         match kind {
             MediaKind::Image => pb::MediaType::Image,
@@ -76,12 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_media_types_both_ways() {
-        assert_eq!(MediaPresenter::kind_of(1), MediaKind::Image);
-        assert_eq!(MediaPresenter::kind_of(2), MediaKind::Video);
-        assert_eq!(MediaPresenter::kind_of(0), MediaKind::Unknown);
-        assert_eq!(MediaPresenter::kind_of(99), MediaKind::Unknown);
-        assert_eq!(MediaPresenter::kind_of(-1), MediaKind::Unknown);
+    fn maps_kinds_to_media_types() {
         assert_eq!(
             MediaPresenter::media_type_of(MediaKind::Image),
             pb::MediaType::Image
