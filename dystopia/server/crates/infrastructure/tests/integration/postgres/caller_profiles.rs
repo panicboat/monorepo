@@ -1,0 +1,133 @@
+use std::error::Error;
+
+use application::profile::ports::CallerProfiles;
+use domain::identity::values::AccountId;
+use domain::profile::values::ProfileId;
+use infrastructure::postgres::profile::PgCallerProfiles;
+use testing::postgres::{Cleanup, deactivate_account, disable_profile, pool};
+use uuid::Uuid;
+
+fn account(id: Uuid) -> AccountId {
+    AccountId::new(id)
+}
+
+fn profile(id: Uuid) -> ProfileId {
+    ProfileId::new(id)
+}
+
+#[tokio::test]
+async fn only_visible_id_of_returns_the_profile_when_the_account_has_exactly_one() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let disabled_id = cleanup.add_profile(&pool, account_id).await;
+    disable_profile(&pool, disabled_id).await;
+
+    let found = PgCallerProfiles::new(pool)
+        .only_visible_of(account(account_id))
+        .await;
+
+    assert_eq!(found.unwrap(), Some(profile(profile_id)));
+}
+
+#[tokio::test]
+async fn only_visible_id_of_returns_none_when_the_account_has_several_visible_profiles() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, _) = cleanup.create_profile(&pool).await;
+    cleanup.add_profile(&pool, account_id).await;
+    cleanup.add_profile(&pool, account_id).await;
+
+    let found = PgCallerProfiles::new(pool)
+        .only_visible_of(account(account_id))
+        .await;
+
+    assert_eq!(found.unwrap(), None);
+}
+
+#[tokio::test]
+async fn only_visible_id_of_returns_none_without_a_visible_profile() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let lookup = PgCallerProfiles::new(pool.clone());
+
+    assert_eq!(
+        lookup
+            .only_visible_of(account(Uuid::now_v7()))
+            .await
+            .unwrap(),
+        None
+    );
+    disable_profile(&pool, profile_id).await;
+    assert_eq!(
+        lookup.only_visible_of(account(account_id)).await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn only_visible_id_of_returns_none_for_a_deactivated_account() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, _) = cleanup.create_profile(&pool).await;
+    deactivate_account(&pool, account_id).await;
+
+    let found = PgCallerProfiles::new(pool)
+        .only_visible_of(account(account_id))
+        .await;
+
+    assert_eq!(found.unwrap(), None);
+}
+
+#[tokio::test]
+async fn visible_owner_of_returns_the_account_of_a_visible_profile_only() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let lookup = PgCallerProfiles::new(pool.clone());
+
+    assert_eq!(
+        lookup.visible_owner_of(profile(profile_id)).await.unwrap(),
+        Some(account(account_id))
+    );
+    assert_eq!(
+        lookup
+            .visible_owner_of(profile(Uuid::now_v7()))
+            .await
+            .unwrap(),
+        None
+    );
+    disable_profile(&pool, profile_id).await;
+    assert_eq!(
+        lookup.visible_owner_of(profile(profile_id)).await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn hides_the_database_error_type_behind_the_port_error() {
+    let pool = pool().await;
+    pool.close().await;
+    let lookup = PgCallerProfiles::new(pool);
+
+    let errors = [
+        lookup
+            .only_visible_of(account(Uuid::now_v7()))
+            .await
+            .unwrap_err(),
+        lookup
+            .visible_owner_of(profile(Uuid::now_v7()))
+            .await
+            .unwrap_err(),
+    ];
+
+    for error in &errors {
+        assert_eq!(error.to_string(), sqlx::Error::PoolClosed.to_string());
+        let mut chain: Option<&(dyn Error + 'static)> = Some(error);
+        while let Some(link) = chain {
+            assert!(link.downcast_ref::<sqlx::Error>().is_none(), "{link}");
+            chain = link.source();
+        }
+    }
+}

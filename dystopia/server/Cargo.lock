@@ -1666,6 +1666,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "infrastructure"
+version = "0.1.0"
+dependencies = [
+ "application",
+ "async-trait",
+ "aws-config",
+ "aws-sdk-s3",
+ "chrono",
+ "domain",
+ "sqlx",
+ "testing",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2707,7 +2724,10 @@ dependencies = [
  "async-trait",
  "chrono",
  "domain",
+ "sqlx",
+ "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]

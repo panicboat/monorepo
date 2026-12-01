@@ -1,0 +1,19 @@
+[package]
+name = "infrastructure"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+application.workspace = true
+async-trait.workspace = true
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
+chrono.workspace = true
+domain.workspace = true
+sqlx.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+testing.workspace = true
+tokio.workspace = true
