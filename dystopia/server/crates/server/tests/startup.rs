@@ -1,7 +1,7 @@
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Lines};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, Command, Stdio};
 
 use presentation::grpc::stub::media::v1 as pb;
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
@@ -11,7 +11,8 @@ use uuid::Uuid;
 
 fn server() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_dystopia-server"));
-    command.env_remove("DATABASE_URL");
+    // The binary reads all its settings from the environment, so none may come from the developer's shell.
+    command.env_clear();
     command
 }
 
@@ -122,6 +123,30 @@ async fn serves_every_slice_behind_the_access_log() {
     );
 }
 
+struct Serving {
+    address: String,
+    _running: Running,
+    // Kept open so the server's later writes to stderr do not hit a closed pipe.
+    _stderr: Lines<BufReader<ChildStderr>>,
+}
+
+fn serve(command: &mut Command) -> Serving {
+    let mut child = command
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
+    let running = Running(child);
+    let serving = stderr.next().unwrap().unwrap();
+    let address = serving.strip_prefix("serving on ").expect(&serving);
+    Serving {
+        address: address.to_string(),
+        _running: running,
+        _stderr: stderr,
+    }
+}
+
 struct Uploads(PathBuf);
 
 impl Uploads {
@@ -151,21 +176,15 @@ async fn serves_the_media_rpcs_over_the_database_and_local_storage() {
     let cleanup = Cleanup::new();
     let (account, profile) = cleanup.create_profile(&pool).await;
     let uploads = Uploads::new();
-    let mut child = server()
-        .env("DATABASE_URL", database_url())
-        .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")
-        .env("MEDIA_STORAGE", "local")
-        .env("APP_URL", "http://app.test")
-        .env("LOCAL_UPLOADS_DIR", &uploads.0)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
-    let _running = Running(child);
-    let serving = stderr.next().unwrap().unwrap();
-    let address = serving.strip_prefix("serving on ").expect(&serving);
-    let mut client = MediaServiceClient::connect(format!("http://{address}"))
+    let serving = serve(
+        server()
+            .env("DATABASE_URL", database_url())
+            .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")
+            .env("MEDIA_STORAGE", "local")
+            .env("APP_URL", "http://app.test")
+            .env("LOCAL_UPLOADS_DIR", &uploads.0),
+    );
+    let mut client = MediaServiceClient::connect(format!("http://{}", serving.address))
         .await
         .unwrap();
 
@@ -227,4 +246,51 @@ async fn serves_the_media_rpcs_over_the_database_and_local_storage() {
     assert!(first.unwrap().into_inner().success);
     assert!(!file.exists());
     assert!(!second.unwrap().into_inner().success);
+}
+
+#[tokio::test]
+async fn presigns_upload_urls_for_the_configured_bucket_and_region() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account, profile) = cleanup.create_profile(&pool).await;
+    let serving = serve(
+        server()
+            .env("DATABASE_URL", database_url())
+            .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")
+            .env("MEDIA_STORAGE", "s3")
+            .env("MEDIA_BUCKET_NAME", "dystopia-media-test")
+            .env("MEDIA_BUCKET_REGION", "us-west-2")
+            .env("AWS_ACCESS_KEY_ID", "AKIAFAKEFAKEFAKEFAKE")
+            .env("AWS_SECRET_ACCESS_KEY", "fake-secret-access-key")
+            .env("AWS_EC2_METADATA_DISABLED", "true"),
+    );
+    let mut client = MediaServiceClient::connect(format!("http://{}", serving.address))
+        .await
+        .unwrap();
+
+    let issued = client
+        .get_upload_url(as_profile(
+            pb::GetUploadUrlRequest {
+                filename: "a.png".to_string(),
+                content_type: "image/png".to_string(),
+                media_type: pb::MediaType::Image as i32,
+            },
+            account,
+            profile,
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+
+    let url = url::Url::parse(&issued.upload_url).unwrap();
+    assert_eq!(url.scheme(), "https");
+    assert_eq!(
+        url.host_str(),
+        Some("dystopia-media-test.s3.us-west-2.amazonaws.com"),
+        "{url}"
+    );
+    assert!(
+        url.path().starts_with(&format!("/media/{profile}/")),
+        "{url}"
+    );
 }

@@ -55,21 +55,21 @@ struct Package {
 }
 
 impl Package {
-    fn normal(&self) -> impl Iterator<Item = &Dependency> {
+    fn outside_tests(&self) -> impl Iterator<Item = &Dependency> {
         self.dependencies
             .iter()
-            .filter(|dependency| dependency.kind.is_none())
+            .filter(|dependency| dependency.kind.as_deref() != Some("dev"))
     }
 
     fn internal(&self) -> BTreeSet<&str> {
-        self.normal()
+        self.outside_tests()
             .filter(|dependency| dependency.in_workspace)
             .map(|dependency| dependency.name.as_str())
             .collect()
     }
 
     fn external(&self) -> BTreeSet<&str> {
-        self.normal()
+        self.outside_tests()
             .filter(|dependency| !dependency.in_workspace)
             .map(|dependency| dependency.name.as_str())
             .collect()
