@@ -87,25 +87,26 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
 
 ### Crates
 
-`dystopia/server` を Cargo の workspace にし、`crates/` に 5 つの crate を置く。
+`dystopia/server` を Cargo の workspace にし、`crates/` に 6 つの crate を置く。
 
 | crate | 役割 | 使ってよい内部の crate | 使ってよい外部の crate |
 |---|---|---|---|
 | `domain` | 規則と型 | なし | `uuid`・`chrono`・`thiserror`・`regex` |
 | `application` | use case と port | `domain` | 上に加えて `async-trait` |
-| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル） | `domain`・`application` | 制限しない |
+| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） | `domain`・`application` | 制限しない |
 | `presentation` | gRPC の受け口と応答の組み立て | `domain`・`application` | 制限しない |
-| `server` | 起動、設定、依存の組み立て | すべて | 制限しない |
+| `server` | 起動、設定、依存の組み立て | `application`・`infrastructure`・`presentation` | 制限しない |
+| `testing` | テスト専用。偽の port と、テスト用の DB の準備 | `domain`・`application` | 制限しない |
 
 - `presentation` と `infrastructure` は互いを使わない。
-- これらとは別に、テスト専用の crate `testing` を置く。
-  - 偽の port と、テスト用の DB の準備を持つ。
-  - dev-dependencies からだけ使い、本番のバイナリには入らない。
+- `testing` は dev-dependencies からだけ使い、本番のバイナリには入らない。
 - `server` のバイナリの名前は `dystopia-server` のままにする。
 - 外部 crate の版は、workspace の `Cargo.toml` の 1 か所に書く。
-- `domain` と `application` の依存が表のとおりかを、テストで検査する。
-  - 外部 crate を `Cargo.toml` に足すことは、コンパイラには止められないため。
-  - テスト用の依存（dev-dependencies）は検査しない。
+- 依存の規則は、`server` のテストで検査する。
+  - 内部の crate は、すべての crate の本番の依存が表と一致するかを検査する。
+  - 外部の crate は、`domain` と `application` の本番の依存だけ検査する。
+    - 外部 crate を `Cargo.toml` に足すことは、コンパイラには止められないため。
+  - `presentation` と `infrastructure` が互いを使わないことと、`testing` が dev-dependencies からだけ使われることも検査する。
 
 ### Directories
 
@@ -130,12 +131,15 @@ crates/
     shared/
   infrastructure/src/
     postgres/
+      connect.rs
       media/
       profile/
     s3/
       media/
     local/
       media/
+    system/
+      clock.rs
   presentation/src/
     grpc/
       media/
@@ -147,6 +151,12 @@ crates/
     main.rs
     vars.rs
     composition/
+  testing/src/
+    fake_caller_profiles.rs
+    fake_media_repository.rs
+    fake_media_storage.rs
+    fixed_clock.rs
+    postgres.rs
 ```
 
 - ドメインの名前は Ruby の slice と同じにし、`slices/` は置かない。
@@ -161,7 +171,7 @@ crates/
 | `domain` | `policies` | 複数の集約にまたがる規則 |
 | `application` | `use_cases` | 1 ファイルに 1 つの use case と、その入力・出力・エラー |
 | `application` | `ports` | 外に求めるものの trait と、その引数・戻り値・エラーの型 |
-| `infrastructure` | `postgres`・`s3`・`local` など | 技術の名前で分け、その中をドメインで分ける |
+| `infrastructure` | `postgres`・`s3`・`local`・`system` など | 技術の名前で分け、その中をドメインで分ける。<br>ドメインに属さない部品（DB への接続、システムの時計）は、技術のディレクトリの直下に置く |
 | `presentation` | `grpc`・`http`・`jobs` | 入口の種類で分け、その中をドメインで分ける |
 | `presentation` | `handlers` | 1 ファイルに 1 つの service（入口が `grpc` のとき） |
 | `presentation` | `presenters` | 応答の message への変換 |
