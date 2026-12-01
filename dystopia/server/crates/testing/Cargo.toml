@@ -1,0 +1,11 @@
+[package]
+name = "testing"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+application.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+domain.workspace = true
+url.workspace = true
