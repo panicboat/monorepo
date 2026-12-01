@@ -116,7 +116,7 @@ sequenceDiagram
 
 ## Development
 
-`proto/dystopia/media` から `src/stub` の Rust のコードを生成する。
+`proto/dystopia/media` から `crates/server/src/stub` の Rust のコードを生成する。
 buf が必要で、生成したコードは commit する。
 
 ```bash

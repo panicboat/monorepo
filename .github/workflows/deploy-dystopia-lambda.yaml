@@ -18,7 +18,7 @@ on:
       - '!dystopia/**/*.md'
       - '!dystopia/**/kubernetes/**'
       - '!dystopia/lambda/**/tests/**'
-      - '!dystopia/server/tests/**'
+      - '!dystopia/server/crates/*/tests/**'
   workflow_dispatch: {}
 
 concurrency:
