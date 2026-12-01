@@ -14,11 +14,10 @@ macro_rules! visible_profiles {
     };
 }
 
-// Two rows are enough to know that no single profile is visible, so the query does not read more.
 const VISIBLE_IDS_BY_ACCOUNT: &str = concat!(
     "SELECT id ",
     visible_profiles!(),
-    " AND account_id = $1 LIMIT 2"
+    " AND account_id = $1 LIMIT $2"
 );
 
 const VISIBLE_ACCOUNT_BY_ID: &str =
@@ -36,9 +35,14 @@ impl PgCallerProfiles {
 
 #[async_trait]
 impl CallerProfiles for PgCallerProfiles {
-    async fn visible_of(&self, account: AccountId) -> Result<Vec<ProfileId>, PortError> {
+    async fn visible_of(
+        &self,
+        account: AccountId,
+        limit: u32,
+    ) -> Result<Vec<ProfileId>, PortError> {
         let rows: Vec<(Uuid,)> = sqlx::query_as(VISIBLE_IDS_BY_ACCOUNT)
             .bind(account.as_uuid())
+            .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
             .map_err(PortError::new)?;

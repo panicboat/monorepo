@@ -6,6 +6,7 @@ use crate::shared::PortError;
 
 #[async_trait]
 pub trait CallerProfiles: Send + Sync {
-    async fn visible_of(&self, account: AccountId) -> Result<Vec<ProfileId>, PortError>;
+    async fn visible_of(&self, account: AccountId, limit: u32)
+    -> Result<Vec<ProfileId>, PortError>;
     async fn visible_owner_of(&self, profile: ProfileId) -> Result<Option<AccountId>, PortError>;
 }

@@ -46,7 +46,11 @@ impl FakeCallerProfiles {
 
 #[async_trait]
 impl CallerProfiles for FakeCallerProfiles {
-    async fn visible_of(&self, account: AccountId) -> Result<Vec<ProfileId>, PortError> {
+    async fn visible_of(
+        &self,
+        account: AccountId,
+        limit: u32,
+    ) -> Result<Vec<ProfileId>, PortError> {
         self.check_connection()?;
         Ok(self
             .visible
@@ -55,6 +59,7 @@ impl CallerProfiles for FakeCallerProfiles {
             .iter()
             .filter(|(owner, _)| *owner == account)
             .map(|(_, profile)| *profile)
+            .take(limit as usize)
             .collect())
     }
 
