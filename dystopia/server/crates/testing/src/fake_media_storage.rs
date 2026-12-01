@@ -18,6 +18,8 @@ pub struct FakeMediaStorage {
     pub deleted: Mutex<Vec<String>>,
     pub download_requests: Mutex<Vec<(String, DateTime<Utc>)>>,
     pub failing_deletes: AtomicBool,
+    pub erroring_uploads: AtomicBool,
+    pub erroring_downloads: AtomicBool,
     pub erroring_deletes: AtomicBool,
     pub erroring_tags: AtomicBool,
 }
@@ -25,6 +27,13 @@ pub struct FakeMediaStorage {
 impl FakeMediaStorage {
     pub fn new() -> FakeMediaStorage {
         FakeMediaStorage::default()
+    }
+
+    fn fail_if(erroring: &AtomicBool) -> Result<(), PortError> {
+        if erroring.load(Ordering::SeqCst) {
+            return Err(PortError::new("the connection closed"));
+        }
+        Ok(())
     }
 }
 
@@ -43,6 +52,7 @@ impl MediaStorage for FakeMediaStorage {
         key: &MediaKey,
         content_type: &UploadContentType,
     ) -> Result<String, PortError> {
+        FakeMediaStorage::fail_if(&self.erroring_uploads)?;
         Ok(format!(
             "{APP_URL}/storage/upload?key={}&content_type={}",
             cgi_escape(key.as_str()),
@@ -51,6 +61,7 @@ impl MediaStorage for FakeMediaStorage {
     }
 
     async fn download_url(&self, key: &MediaKey, now: DateTime<Utc>) -> Result<String, PortError> {
+        FakeMediaStorage::fail_if(&self.erroring_downloads)?;
         self.download_requests
             .lock()
             .unwrap()
