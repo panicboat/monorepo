@@ -124,6 +124,18 @@ fn refuses_an_issued_key_whose_case_differs_from_the_id() {
 }
 
 #[test]
+fn issues_a_key_for_an_uppercase_id_when_the_key_carries_the_same_case() {
+    let uppercase_id = MEDIA.to_uppercase();
+    let key = key_for(PROFILE, &uppercase_id, ".png");
+
+    assert_eq!(
+        MediaKey::issued_to(&key, profile(PROFILE), &uppercase_id)
+            .map(|issued| issued.as_str().to_string()),
+        Some(key)
+    );
+}
+
+#[test]
 fn owns_only_keys_under_the_profile() {
     let refused = [
         key_for(OTHER_PROFILE, OTHER_MEDIA, ".png"),
