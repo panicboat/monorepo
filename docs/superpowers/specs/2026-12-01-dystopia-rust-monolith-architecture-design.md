@@ -274,8 +274,13 @@ pub trait ReviewRepository: Send + Sync {
 | `presentation` | status と応答の変換、middleware | 偽の port |
 | `server` | 組み立てたサーバーの挙動、crate の依存 | Postgres、gRPC |
 
-- `domain` のテストは同じファイルの中に置き、ほかの crate のテストは `tests/` に置く。
-  - 1 つの関数だけを確かめるテストは、どの crate でも同じファイルの中でよい。
+- テストは `tests/integration/` に置き、`src` と同じ並びにする（ユーザーが選んだ）。
+  - 本番のファイルにテストを混ぜないため。
+  - テストだけを直したときに、本番のコードを再コンパイルしないため。
+  - 実行ファイルは crate ごとに 1 つにまとめる。
+- 外から見えないものを使うテストだけ、別ファイル `tests.rs` に置く。
+  - `src` のファイルに残すのは `#[cfg(test)]` と `mod tests;` だけにする。
+  - テストのためだけに公開しない。
   - `testing` は `tests/` からだけ使う。
     - `src/` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
 - 試作のテストのうち gRPC 越しの挙動を確かめるものは、アサーションを変えずに残す。

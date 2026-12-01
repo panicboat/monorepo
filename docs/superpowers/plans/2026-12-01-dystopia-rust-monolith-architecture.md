@@ -203,6 +203,14 @@ DB の行の型は `media_repository.rs` の非公開にし、`Media` に変換�
 
 ---
 
+### Task 6b: Test placement
+
+- [ ] **Step 1: `src` の中のテストを、設計の Tests の節の規則どおり `tests/integration/` か `tests.rs` に移す。** テストの名前と比べる値を変えず、件数を減らさない。本番のコードはテストのブロックを失うだけにする。
+- [ ] **Step 2: テストのファイルを直したとき、`cargo build` が何も再コンパイルしないことを確かめる**
+- [ ] **Step 3: Commit** `refactor(dystopia/server): keep test code out of the source files`
+
+---
+
 ### Task 7: Documents
 
 **Files:**
