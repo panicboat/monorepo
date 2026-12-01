@@ -14,6 +14,7 @@ const APP_URL: &str = "http://localhost:3000";
 pub struct FakeMediaStorage {
     pub tagged: Mutex<HashMap<String, Vec<(String, String)>>>,
     pub missing_keys: Mutex<Vec<String>>,
+    pub refused_keys: Mutex<Vec<String>>,
     pub deleted: Mutex<Vec<String>>,
     pub download_requests: Mutex<Vec<(String, DateTime<Utc>)>>,
     pub failing_deletes: AtomicBool,
@@ -62,7 +63,13 @@ impl MediaStorage for FakeMediaStorage {
             return Err(PortError::new("the connection closed"));
         }
         self.deleted.lock().unwrap().push(key.as_str().to_string());
-        Ok(!self.failing_deletes.load(Ordering::SeqCst))
+        let refused = self
+            .refused_keys
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|refused| refused == key.as_str());
+        Ok(!refused && !self.failing_deletes.load(Ordering::SeqCst))
     }
 
     async fn tag(&self, key: &MediaKey, tags: &[(&str, &str)]) -> Result<bool, PortError> {

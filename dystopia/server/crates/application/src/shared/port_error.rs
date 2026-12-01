@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 
 #[derive(Debug)]
-pub struct PortError(pub Box<dyn Error + Send + Sync>);
+pub struct PortError(Box<dyn Error + Send + Sync>);
 
 impl PortError {
     pub fn new(error: impl Into<Box<dyn Error + Send + Sync>>) -> PortError {
@@ -37,14 +37,14 @@ mod tests {
             "the connection closed"
         );
         assert_eq!(
-            PortError(Box::new(Outer(std::io::Error::other("refused")))).to_string(),
+            PortError::new(Outer(std::io::Error::other("refused"))).to_string(),
             "the request failed"
         );
     }
 
     #[test]
     fn passes_on_the_source_of_the_error_it_wraps() {
-        let error = PortError(Box::new(Outer(std::io::Error::other("refused"))));
+        let error = PortError::new(Outer(std::io::Error::other("refused")));
 
         assert_eq!(
             error.source().map(ToString::to_string),

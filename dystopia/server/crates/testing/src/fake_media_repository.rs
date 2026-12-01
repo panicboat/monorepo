@@ -13,7 +13,9 @@ use domain::media::values::MediaId;
 pub struct FakeMediaRepository {
     rows: Mutex<HashMap<MediaId, Media>>,
     created_row: Mutex<Option<Media>>,
-    pub erroring: AtomicBool,
+    pub erroring_finds: AtomicBool,
+    pub erroring_creates: AtomicBool,
+    pub erroring_deletes: AtomicBool,
 }
 
 impl FakeMediaRepository {
@@ -33,8 +35,8 @@ impl FakeMediaRepository {
         *self.created_row.lock().unwrap() = Some(media);
     }
 
-    fn check_connection(&self) -> Result<(), PortError> {
-        if self.erroring.load(Ordering::SeqCst) {
+    fn fail_if(erroring: &AtomicBool) -> Result<(), PortError> {
+        if erroring.load(Ordering::SeqCst) {
             return Err(PortError::new("the connection closed"));
         }
         Ok(())
@@ -44,12 +46,12 @@ impl FakeMediaRepository {
 #[async_trait]
 impl MediaRepository for FakeMediaRepository {
     async fn find(&self, id: MediaId) -> Result<Option<Media>, PortError> {
-        self.check_connection()?;
+        FakeMediaRepository::fail_if(&self.erroring_finds)?;
         Ok(self.stored(id))
     }
 
     async fn create(&self, new: NewMedia) -> Result<Media, PortError> {
-        self.check_connection()?;
+        FakeMediaRepository::fail_if(&self.erroring_creates)?;
         let media = self.created_row.lock().unwrap().clone().unwrap_or(Media {
             id: new.id,
             kind: new.kind,
@@ -67,7 +69,7 @@ impl MediaRepository for FakeMediaRepository {
     }
 
     async fn delete(&self, id: MediaId) -> Result<(), PortError> {
-        self.check_connection()?;
+        FakeMediaRepository::fail_if(&self.erroring_deletes)?;
         self.rows.lock().unwrap().remove(&id);
         Ok(())
     }

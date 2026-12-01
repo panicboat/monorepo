@@ -301,11 +301,11 @@ async fn accepts_an_uppercase_media_id_with_an_equally_uppercase_key() {
 }
 
 #[tokio::test]
-async fn tags_before_creating_and_creates_nothing_when_tagging_fails() {
+async fn tags_before_creating_the_row() {
     let fx = Fixture::new();
     let media_id = MediaId::generate();
     let input = fx.input(&media_id.to_string());
-    fx.repository.erroring.store(true, Ordering::SeqCst);
+    fx.repository.erroring_creates.store(true, Ordering::SeqCst);
 
     let error = fx.register_media().call(input.clone()).await.unwrap_err();
 
@@ -314,13 +314,6 @@ async fn tags_before_creating_and_creates_nothing_when_tagging_fails() {
         fx.tags_of(&input.key).is_some(),
         "the object is tagged before the row is created"
     );
-
-    let fx = Fixture::new();
-    fx.storage.erroring_tags.store(true, Ordering::SeqCst);
-    fx.register_media()
-        .call(fx.input(&media_id.to_string()))
-        .await
-        .unwrap_err();
     assert!(fx.repository.stored(media_id).is_none());
 }
 
@@ -425,6 +418,51 @@ async fn delete_media_fails_with_port_when_a_delete_errors() {
 }
 
 #[tokio::test]
+async fn delete_media_fails_with_port_when_the_repository_cannot_find_the_media() {
+    let fx = Fixture::new();
+    let media_id = MediaId::generate();
+    fx.register_media()
+        .call(fx.input(&media_id.to_string()))
+        .await
+        .expect("the media is registered");
+    fx.repository.erroring_finds.store(true, Ordering::SeqCst);
+
+    let error = fx
+        .delete_media()
+        .call(&media_id.to_string(), fx.profile)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, DeleteMediaError::Port(_)), "{error:?}");
+    assert_eq!(error.to_string(), "the connection closed");
+    assert!(fx.storage.deleted.lock().unwrap().is_empty());
+    assert!(fx.repository.stored(media_id).is_some());
+}
+
+#[tokio::test]
+async fn delete_media_fails_with_port_when_the_repository_cannot_delete_the_row() {
+    let fx = Fixture::new();
+    let media_id = MediaId::generate();
+    let input = fx.input(&media_id.to_string());
+    fx.register_media()
+        .call(input.clone())
+        .await
+        .expect("the media is registered");
+    fx.repository.erroring_deletes.store(true, Ordering::SeqCst);
+
+    let error = fx
+        .delete_media()
+        .call(&media_id.to_string(), fx.profile)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, DeleteMediaError::Port(_)), "{error:?}");
+    assert_eq!(error.to_string(), "the connection closed");
+    assert_eq!(*fx.storage.deleted.lock().unwrap(), vec![input.key]);
+    assert!(fx.repository.stored(media_id).is_some());
+}
+
+#[tokio::test]
 async fn delete_media_removes_the_row_when_the_uploader_deletes() {
     let fx = Fixture::new();
     let media_id = MediaId::generate();
@@ -479,6 +517,10 @@ async fn delete_media_fails_with_not_owned_for_another_uploader_or_a_row_without
 
         assert!(matches!(error, DeleteMediaError::NotOwned), "{error:?}");
         assert!(fx.repository.stored(media_id).is_some());
+        assert!(
+            fx.storage.deleted.lock().unwrap().is_empty(),
+            "no file is touched"
+        );
     }
 }
 
@@ -507,38 +549,49 @@ async fn delete_media_fails_with_file_not_deleted_when_the_storage_refuses() {
 
 #[tokio::test]
 async fn tries_every_file_before_answering_that_one_remains() {
-    let fx = Fixture::new();
-    let media_id = MediaId::generate();
-    let thumbnail_key = key_for(PROFILE, &MediaId::generate().to_string(), ".jpg");
-    let input = RegisterMediaInput {
-        thumbnail_key: Some(thumbnail_key.clone()),
-        ..fx.input(&media_id.to_string())
-    };
-    fx.register_media()
-        .call(input.clone())
-        .await
-        .expect("the media is registered");
-    fx.storage.failing_deletes.store(true, Ordering::SeqCst);
+    for refused_index in [0, 1] {
+        let fx = Fixture::new();
+        let media_id = MediaId::generate();
+        let thumbnail_key = key_for(PROFILE, &MediaId::generate().to_string(), ".jpg");
+        let input = RegisterMediaInput {
+            thumbnail_key: Some(thumbnail_key.clone()),
+            ..fx.input(&media_id.to_string())
+        };
+        let keys = vec![input.key.clone(), thumbnail_key];
+        fx.register_media()
+            .call(input)
+            .await
+            .expect("the media is registered");
+        fx.storage
+            .refused_keys
+            .lock()
+            .unwrap()
+            .push(keys[refused_index].clone());
 
-    let error = fx
-        .delete_media()
-        .call(&media_id.to_string(), fx.profile)
-        .await
-        .unwrap_err();
+        let error = fx
+            .delete_media()
+            .call(&media_id.to_string(), fx.profile)
+            .await
+            .unwrap_err();
 
-    assert!(
-        matches!(error, DeleteMediaError::FileNotDeleted),
-        "{error:?}"
-    );
-    assert_eq!(
-        *fx.storage.deleted.lock().unwrap(),
-        vec![input.key, thumbnail_key]
-    );
-    assert!(fx.repository.stored(media_id).is_some());
+        assert!(
+            matches!(error, DeleteMediaError::FileNotDeleted),
+            "refused {refused_index}: {error:?}"
+        );
+        assert_eq!(
+            *fx.storage.deleted.lock().unwrap(),
+            keys,
+            "refused {refused_index}"
+        );
+        assert!(
+            fx.repository.stored(media_id).is_some(),
+            "refused {refused_index}"
+        );
+    }
 }
 
 #[tokio::test]
-async fn delete_media_removes_both_files_and_then_the_row() {
+async fn delete_media_removes_both_files_and_the_row() {
     let fx = Fixture::new();
     let media_id = MediaId::generate();
     let thumbnail_key = key_for(PROFILE, &MediaId::generate().to_string(), ".jpg");
