@@ -273,6 +273,8 @@ pub trait ReviewRepository: Send + Sync {
   - DI の仕組みと自動の登録は入れない。
     - 何を提供するサーバーかを、コードから読めるようにするため。
 - 環境変数を読むのは `server` だけにし、他の crate には型付きの値を渡す。
+- AWS の認証情報だけは、AWS SDK が環境変数から自分で読む。
+  - `infrastructure` の `s3` が SDK の標準の探し方（環境変数、共有設定、実行環境のロール）に任せ、設定の型を通さないため。
 
 ### Tests
 
@@ -288,11 +290,22 @@ pub trait ReviewRepository: Send + Sync {
   - 本番のファイルにテストを混ぜないため。
   - テストだけを直したときに、本番のコードを再コンパイルしないため。
   - 実行ファイルは crate ごとに 1 つにまとめる。
+  - `server` の `tests/integration/` だけは、`src` と同じ並びにせず、確かめる対象ごとにファイルを分ける。
+    - `server` は組み立てたサーバーを外から確かめ、`src` の `main.rs`・`vars.rs`・`composition` に 1 対 1 で対応しないため。
+    - `startup.rs` はバイナリを起動して確かめる。
+    - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
+    - `architecture.rs` は crate の依存を確かめる。
 - 外から見えないものを使うテストだけ、別ファイル `tests.rs` に置く。
   - `src` のファイルに残すのは `#[cfg(test)]` と `mod tests;` だけにする。
   - テストのためだけに公開しない。
-  - `testing` は `tests/` からだけ使う。
-    - `src/` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
+    - 外から使うテストは、公開している API を通して確かめる。
+    - 協力者を差し替える口は、テストのためだけの公開ではなく通常の注入なので、公開してよい。
+      - access log の出力先（`AccessLog`・`AccessLogEntry`・`GrpcServer::with_access_log`）と、それを受け取る `Middleware`。
+      - 待ち受けの listener（`GrpcServer::serve_on`）。
+      - S3 の client（`S3MediaStorage::with_client`）。
+  - `testing` は、`application` と `domain` の `src/` の中のテスト（`tests.rs`）からは使わない。
+    - `testing` はこの 2 つの crate を使っていて、`src/` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
+    - それ以外の crate の `tests.rs` と、すべての crate の `tests/` からは使える。
 - 試作のテストのうち gRPC 越しの挙動を確かめるものは、アサーションを変えずに残す。
 
 ## Applying to media
@@ -307,6 +320,34 @@ pub trait ReviewRepository: Send + Sync {
 - `dystopia/server/README.md` の Layout と Request Flow を、この形に書き直す。
 - media には、読んで規則を当ててから書く集約がない。
   - `update` の形は、本番のコードでは試せない。
+
+## Open Points
+
+次の項目は、media の作り直しでは決める必要がなく、意図して決めていない。
+これらは、必要とする最初のドメインを移す前に決める。
+
+- `Decision` に、拒否の理由と更新後の値を持たせるかを決めていない。
+  - `Save`・`Keep`・`Delete` だけでは、規則で拒否したことも更新後の値も use case に返らないため。
+- 子の ID から始まる操作を `update` でどう書くかを決めていない。
+  - `update` は集約をその ID だけで探すが、クチコミのイベントのように、子の ID を受け取って親の集約を更新する操作があるため。
+- 上限の中で作る操作を、集約ではない行のロックとともにどう書くかを決めていない。
+  - プロフィールの作成は identity のアカウントの行をロックして直列にしていて、`update` が扱う集約の行ではないため。
+- 子（イベント・メディア）を、差分で保存するか置き換えで保存するかを決めていない。
+  - 差分は書き込みが小さい代わりに差を出す処理が要り、置き換えは単純な代わりに同時の書き込みを失いうるため。
+- ドメインをまたいで共有する SQL の断片と、sqlx の静的な SQL の規則の下での動的な条件の置き場を決めていない。
+  - 表示できるプロフィールの条件は 1 つのファイルの中の `concat!` で共有しているだけで、複数のファイルから使う場所も条件を組み立てる場所もないため。
+- 読み取り用のモデルとカーソルの置き場を決めていない。
+  - 役割のディレクトリは集約と値を前提にしていて、今は `ports` のファイルの中にしか置けないため。
+- presenter が別のドメインの presenter を使ってよいかと、ID から URL つきの media を返す use case を置くかを決めていない。
+  - 投稿やクチコミの応答に media を含めるとき、presenter から presenter を呼ぶか use case が URL つきの media を返すかで、層の向きが変わるため。
+- `composition/media.rs` は repository と storage を中で作るので、別のドメインに media の use case を渡せず、循環するドメインの間で作る順も決めていない。
+  - 11 個のドメインが 1 つの循環に入っていて、use case を直接渡し合うと、どれから作るかが決まらないため。
+- 閲覧者がいなくてもよい RPC の handler の入口と、文字列の ID をどこで解析するか（handler か use case か）を決めていない。
+  - media の handler は必ずプロフィールを要し、ID の解析は use case に置いたが、ログインなしで呼べる RPC や、ID を複数持つ要求で同じ形が通るかを確かめていないため。
+- 大きなドメインで `use_cases` を分けるかと、`testing` をドメインごとに分けるかを決めていない。
+  - 今は use case も `testing` のファイルも 1 つのディレクトリに平らに並べていて、数の多いドメインで読みやすさを保てるかを確かめていないため。
+- 別のドメインの ports・entities を使わないこと、別のドメインの表に書き込まないこと、役割のディレクトリの名前、`domain` と `application` で `Utc::now()` を呼ばないことを、機械的に検査するかを決めていない。
+  - crate の依存と違って `Cargo.toml` からは検査できず、別の仕組みが要るため。
 
 ## Left to the builder
 

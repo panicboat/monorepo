@@ -35,27 +35,25 @@ monolith を Rust に移すかを決めるために、media slice だけを Rust
 
 - 環境変数を読むのは `crates/server/src/main.rs` だけで、各部品は `Vars` から値を受け取る。
   - テストが環境変数に触らずに済むため。
+- AWS の認証情報だけは、AWS SDK が環境変数から自分で読む。
+  - `S3MediaStorage` が SDK の標準の探し方（環境変数、共有設定、実行環境のロール）に任せるため。
 - 設定は、それを使う組み立てが持つ（`composition/media.rs` の `StorageConfig` など）。
   - 1 つのドメインだけが使う設定を共通に置くと、そのドメインを持たないサーバーにも必須になるため。
 
 ## Layout
 
 `dystopia/server` は Cargo の workspace で、層を crate に分ける。
-分け方の理由と規則は [Dystopia Rust Monolith Architecture Design](../../docs/superpowers/specs/2026-12-01-dystopia-rust-monolith-architecture-design.md) にある。
+crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Architecture Design](../../docs/superpowers/specs/2026-12-01-dystopia-rust-monolith-architecture-design.md) にある。
+依存の規則は `crates/server/tests/integration/architecture.rs` が検査する。
 
-| crate | 置くもの | 使ってよい内部の crate |
-|---|---|---|
-| `domain` | 規則と型 | なし |
-| `application` | use case と、外に求める port | `domain` |
-| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） | `domain`・`application` |
-| `presentation` | gRPC の受け口、応答の組み立て、middleware、生成した stub | `domain`・`application` |
-| `server` | 起動、設定、依存の組み立て（バイナリ `dystopia-server`） | `application`・`infrastructure`・`presentation` |
-| `testing` | 偽の port と、テスト用の DB の準備 | `domain`・`application` |
-
-- `presentation` と `infrastructure` は互いを使わない。
-- `domain` が使ってよい外部の crate は `uuid`・`chrono`・`thiserror`・`regex` だけで、`application` はそれに `async-trait` を加える。
-- `testing` は dev-dependencies からだけ使う。
-- 依存の規則は `crates/server/tests/integration/architecture.rs` が検査する。
+| crate | 置くもの |
+|---|---|
+| `domain` | 規則と型 |
+| `application` | use case と、外に求める port |
+| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） |
+| `presentation` | gRPC の受け口、応答の組み立て、middleware、生成した stub |
+| `server` | 起動、設定、依存の組み立て（バイナリ `dystopia-server`） |
+| `testing` | 偽の port と、テスト用の DB の準備 |
 
 ファイルの置き場所は、種類ごとに次のとおり。
 
@@ -73,7 +71,7 @@ monolith を Rust に移すかを決めるために、media slice だけを Rust
   - `application` は `use_cases`・`ports`。
   - `presentation` は、入口の種類（`grpc`）の中のドメインに `handlers`（1 ファイルに 1 つの service）・`presenters`（応答の message への変換）。
 - `infrastructure` は技術の名前（`postgres`・`s3`・`local`・`system`）で分け、その中をドメインで分ける。
-  - DB への接続（`postgres/connect.rs`）と時計（`system/clock.rs`）は、ドメインに属さないので技術のディレクトリの直下に置く。
+  - DB への接続（`postgres/connect.rs`）と時計（`system/clock.rs`）は、技術のディレクトリの直下に置く。
 - 1 ファイルには公開する主な型を 1 つだけ置き、`mod.rs` から re-export して `domain::media::values::MediaKey` の形で使う。
 - 複数のドメインが使うものも、持ち主のドメインに置く。
   - `AccountId` は `identity`、`ProfileId` は `profile` の `values` にある。
@@ -163,12 +161,15 @@ buf が必要で、生成したコードは commit する。
 ```
 
 テストは次の場所に置く。
+置き方の理由は、[Dystopia Rust Monolith Architecture Design](../../docs/superpowers/specs/2026-12-01-dystopia-rust-monolith-architecture-design.md) の Tests にある。
 
 - 各 crate の `tests/integration/` に、`src` と同じ並びで置く。
-  - 本番のファイルにテストを混ぜず、テストだけを直したときに本番のコードを再コンパイルしないため。
-  - `server` は組み立てたサーバーを外から確かめるので、確かめる対象ごとのファイルにする。
+  - `server` の `tests/integration/` は、`src` と同じ並びにせず、確かめる対象ごとのファイルにする。
+    - `startup.rs` はバイナリを起動して確かめる。
+    - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
+    - `architecture.rs` は crate の依存を確かめる。
 - 外から見えないものを使うテストだけ、`<ファイル名>/tests.rs` に置く。
-  - `media_handler.rs` のテストは `media_handler/tests.rs` に置き、`media_handler.rs` に残すのは `#[cfg(test)]` と `mod tests;` だけにする。
-  - テストのためだけに公開しないため。
-- 偽の port と DB の準備は `testing` に置き、`tests/` からだけ使う。
-  - `src` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
+  - `caller.rs` のテストは `caller/tests.rs` に置き、`caller.rs` に残すのは `#[cfg(test)]` と `mod tests;` だけにする。
+  - テストのためだけに公開しない。
+- 偽の port と DB の準備は `testing` に置く。
+  - `application` と `domain` の `tests.rs` からは使えず、他の crate の `tests.rs` と、すべての crate の `tests/` から使える。
