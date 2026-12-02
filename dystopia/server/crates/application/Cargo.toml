@@ -1,0 +1,15 @@
+[package]
+name = "application"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+domain.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+testing.workspace = true
+tokio.workspace = true
+uuid.workspace = true

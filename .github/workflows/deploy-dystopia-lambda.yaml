@@ -12,11 +12,15 @@ on:
     paths:
       - 'dystopia/frontend/**'
       - 'dystopia/monolith/**'
+      - 'dystopia/server/**'
       - 'dystopia/lambda/**'
       - '.github/workflows/deploy-dystopia-lambda.yaml'
       - '!dystopia/**/*.md'
       - '!dystopia/**/kubernetes/**'
       - '!dystopia/lambda/**/tests/**'
+      - '!dystopia/server/crates/*/tests/**'
+      - '!dystopia/server/crates/*/src/**/tests.rs'
+      - '!dystopia/server/crates/testing/**'
   workflow_dispatch: {}
 
 concurrency:
