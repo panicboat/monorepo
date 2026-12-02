@@ -27,7 +27,7 @@ RUN bundle config set --local frozen true && \
     bundle install
 
 # Match the Debian release of the runner's ruby image so the binary links against the same glibc.
-FROM rust:1.100.0-slim-trixie AS server-builder
+FROM rust:1.100.1-slim-trixie AS server-builder
 WORKDIR /app/server
 COPY server/ .
 RUN cargo build --release --locked
