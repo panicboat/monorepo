@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use super::cursor::{Cursor, Listed};
 
 const DEFAULT_LIMIT: u32 = 20;
@@ -17,12 +19,19 @@ pub fn page_limit(raw: i32) -> u32 {
     }
 }
 
-pub async fn fill<T, E>(
+// Not AsyncFnMut: it makes the returned future non-Send when the closures borrow a use case
+pub async fn fill<T, E, F, FF, K, KF>(
     limit: u32,
     cursor: Option<Cursor>,
-    mut fetch: impl AsyncFnMut(Option<Cursor>) -> Result<Vec<Listed<T>>, E>,
-    mut keep: impl AsyncFnMut(Vec<Listed<T>>) -> Result<Vec<Listed<T>>, E>,
-) -> Result<Page<T>, E> {
+    mut fetch: F,
+    mut keep: K,
+) -> Result<Page<T>, E>
+where
+    F: FnMut(Option<Cursor>) -> FF,
+    FF: Future<Output = Result<Vec<Listed<T>>, E>>,
+    K: FnMut(Vec<Listed<T>>) -> KF,
+    KF: Future<Output = Result<Vec<Listed<T>>, E>>,
+{
     let limit = limit as usize;
     let mut cursor = cursor;
     let mut kept = Vec::new();
