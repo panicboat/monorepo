@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 - frontend は画面と API route を持つ。
-  - ブラウザは API route を呼び、API route が monolith の gRPC を呼ぶ
+  - ブラウザは API route を呼び、API route が monolith または server の gRPC を呼ぶ（向き先は `MEDIA_SERVICE_URL`・`REVIEW_SERVICE_URL` で決まる）
     - メディアの本体とサムネイルは、monolith または server が発行して API route が返す署名付き URL で S3 に直接アップロードし、S3 から直接読み込む
 - monolith は 1 プロセスで全 slice の gRPC サービスを提供する。
   - slice ごとに proto のパッケージを持つ

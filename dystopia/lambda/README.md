@@ -8,7 +8,7 @@ dystopia を AWS Lambda で動かすための構成。
 ```
 Browser → CloudFront → Lambda Function URL → Lambda Web Adapter → Next.js :3000
                                                                     ├→ gRPC 127.0.0.1:50051 → RDS
-                                                                    └→ media の gRPC（Rust） 127.0.0.1:50052 → RDS・S3
+                                                                    └→ Rust の gRPC（呼ぶのは media のみ） 127.0.0.1:50052 → RDS・S3
 ```
 
 frontend の media の client は、`MEDIA_SERVICE_URL` で Rust のサーバーの `127.0.0.1:50052` に向く。

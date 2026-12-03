@@ -4,6 +4,7 @@
 
 `media.v1.MediaService` と `review.v1.ReviewService` を提供する Rust の gRPC サーバー。
 利用者から見た挙動は monolith の media slice・review slice と同じで、`media` と `review` の schema の表と S3 バケットを共有する。
+`media` と `review` の表には書き込み、`identity`・`profile`・`social`・`post` の表は読むだけ。
 
 - monolith も media slice と review slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。

@@ -447,6 +447,9 @@ pub trait ReviewRepository: Send + Sync {
   - クチコミが使うドメインの間では、循環が起きなかったため。
 - 閲覧者がいなくてもよい RPC の handler の入口を決めていない。
   - media とクチコミの handler は、どれも使用中のプロフィールを要し、ログインなしで呼べる RPC を試せていないため。
+- 書き込みの use case が 1 つのエラー型を共有するかを決めていない。
+  - クチコミの書き込みの use case 6 つが、`From<WriteFailure>` の同じ変換をそれぞれ書いているため。
+  - 作者でないときと対象がないときの、利用者に見せる文言が、クチコミの port のファイル（`review_repository.rs`）にあるため。
 
 ## Left to the builder
 
