@@ -22,4 +22,12 @@ impl MediaKind {
             _ => MediaKind::Unknown,
         }
     }
+
+    pub fn parse(name: &str) -> Option<MediaKind> {
+        match name {
+            "image" => Some(MediaKind::Image),
+            "video" => Some(MediaKind::Video),
+            _ => None,
+        }
+    }
 }
