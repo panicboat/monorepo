@@ -5,3 +5,7 @@ export function monolithUrl(env: NodeJS.ProcessEnv): string {
 export function mediaServiceUrl(env: NodeJS.ProcessEnv): string {
   return env.MEDIA_SERVICE_URL || monolithUrl(env);
 }
+
+export function reviewServiceUrl(env: NodeJS.ProcessEnv): string {
+  return env.REVIEW_SERVICE_URL || monolithUrl(env);
+}
