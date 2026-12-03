@@ -1,4 +1,5 @@
 mod connect;
+pub mod identity;
 pub mod media;
 pub mod profile;
 

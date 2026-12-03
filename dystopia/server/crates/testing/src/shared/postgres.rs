@@ -191,6 +191,41 @@ pub async fn use_profile_media(
     .expect("profile media is set");
 }
 
+pub async fn set_account_role(pool: &PgPool, account_id: Uuid, role: i32) {
+    sqlx::query("UPDATE identity.accounts SET role = $2 WHERE id = $1")
+        .bind(account_id)
+        .bind(role)
+        .execute(pool)
+        .await
+        .expect("an account role is set");
+}
+
+pub async fn set_username(pool: &PgPool, profile_id: Uuid, username: &str) {
+    sqlx::query("UPDATE profile.profiles SET username = $2 WHERE id = $1")
+        .bind(profile_id)
+        .bind(username)
+        .execute(pool)
+        .await
+        .expect("a username is set");
+}
+
+pub async fn make_profile_private(pool: &PgPool, profile_id: Uuid) {
+    sqlx::query("UPDATE profile.profiles SET is_private = true WHERE id = $1")
+        .bind(profile_id)
+        .execute(pool)
+        .await
+        .expect("a profile is made private");
+}
+
+pub async fn insert_cast(pool: &PgPool, profile_id: Uuid, industry: &str) {
+    sqlx::query("INSERT INTO profile.casts (profile_id, industry) VALUES ($1, $2)")
+        .bind(profile_id)
+        .bind(industry)
+        .execute(pool)
+        .await
+        .expect("a cast is inserted");
+}
+
 pub async fn disable_profile(pool: &PgPool, profile_id: Uuid) {
     sqlx::query("UPDATE profile.profiles SET disabled_at = now() WHERE id = $1")
         .bind(profile_id)
@@ -235,6 +270,13 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
          OR uploader_profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($2))",
     )
     .bind(&media_ids)
+    .bind(&account_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM profile.casts \
+         WHERE profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($1))",
+    )
     .bind(&account_ids)
     .execute(&mut connection)
     .await?;
