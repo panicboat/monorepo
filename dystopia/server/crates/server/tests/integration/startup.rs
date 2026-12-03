@@ -1,20 +1,15 @@
-use std::io::{BufRead, BufReader, Lines};
+use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::Stdio;
 
 use presentation::grpc::stub::media::v1 as pb;
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
 use testing::shared::postgres::{Cleanup, database_url, pool};
-use tonic::{Code, Request};
+use tonic::Code;
 use uuid::Uuid;
 
-fn server() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_dystopia-server"));
-    // The binary reads all its settings from the environment, so none may come from the developer's shell.
-    command.env_clear();
-    command
-}
+use crate::support::{Running, as_profile, serve, server};
 
 #[test]
 fn exits_with_the_config_error_when_the_database_url_is_missing() {
@@ -82,16 +77,6 @@ fn reports_a_bind_failure_without_announcing_that_it_serves() {
     assert!(stderr.contains("failed to bind"), "{stderr}");
 }
 
-struct Running(Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        // SILENT: a server that already exited has nothing left to kill.
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 #[tokio::test]
 async fn serves_every_service_behind_the_access_log() {
     let mut child = server()
@@ -123,30 +108,6 @@ async fn serves_every_service_behind_the_access_log() {
     );
 }
 
-struct Serving {
-    address: String,
-    _running: Running,
-    // Kept open so the server's later writes to stderr do not hit a closed pipe.
-    _stderr: Lines<BufReader<ChildStderr>>,
-}
-
-fn serve(command: &mut Command) -> Serving {
-    let mut child = command
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
-    let running = Running(child);
-    let serving = stderr.next().unwrap().unwrap();
-    let address = serving.strip_prefix("serving on ").expect(&serving);
-    Serving {
-        address: address.to_string(),
-        _running: running,
-        _stderr: stderr,
-    }
-}
-
 struct Uploads(PathBuf);
 
 impl Uploads {
@@ -160,14 +121,6 @@ impl Drop for Uploads {
         // SILENT: the directory is under the OS temp dir, so a leftover does no harm.
         let _ = std::fs::remove_dir_all(&self.0);
     }
-}
-
-fn as_profile<T>(message: T, account: Uuid, profile: Uuid) -> Request<T> {
-    let mut request = Request::new(message);
-    let metadata = request.metadata_mut();
-    metadata.insert("x-user-id", account.to_string().parse().unwrap());
-    metadata.insert("x-profile-id", profile.to_string().parse().unwrap());
-    request
 }
 
 #[tokio::test]

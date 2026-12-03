@@ -123,6 +123,76 @@ impl Cleanup {
         profile_id
     }
 
+    // The columns are the ones Ruby's create_media spec helper writes.
+    pub async fn create_media(&self, pool: &PgPool, uploader_id: Uuid, media_type: &str) -> Uuid {
+        let id = Uuid::now_v7();
+        self.track_media(id);
+        sqlx::query(
+            "INSERT INTO media.files (id, media_type, media_key, uploader_profile_id) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(id)
+        .bind(media_type)
+        .bind(format!("media/{uploader_id}/{id}.jpg"))
+        .bind(uploader_id)
+        .execute(pool)
+        .await
+        .expect("a media row is inserted");
+        id
+    }
+
+    // The columns are the ones Ruby's review and event repositories write; the rest come from the column defaults.
+    pub async fn insert_review(
+        &self,
+        pool: &PgPool,
+        author: (Uuid, Uuid),
+        target_id: Uuid,
+        rating: Option<i16>,
+        media: &[(Uuid, &str)],
+    ) -> (Uuid, Uuid) {
+        let (author_account_id, author_profile_id) = author;
+        let review_id = Uuid::now_v7();
+        let event_id = Uuid::now_v7();
+        self.track_review(review_id);
+        sqlx::query(
+            "INSERT INTO review.reviews \
+             (id, author_account_id, author_profile_id, target_profile_id, rating, last_occurred_on) \
+             VALUES ($1, $2, $3, $4, $5, DATE '2026-10-01')",
+        )
+        .bind(review_id)
+        .bind(author_account_id)
+        .bind(author_profile_id)
+        .bind(target_id)
+        .bind(rating)
+        .execute(pool)
+        .await
+        .expect("a review is inserted");
+        sqlx::query(
+            "INSERT INTO review.events (id, review_id, stage, outcome, tags, note, occurred_on) \
+             VALUES ($1, $2, 'service', 'satisfied', ARRAY['punctual'], 'Kind', DATE '2026-10-01')",
+        )
+        .bind(event_id)
+        .bind(review_id)
+        .execute(pool)
+        .await
+        .expect("a review event is inserted");
+        for (position, (media_id, media_type)) in (0_i32..).zip(media) {
+            sqlx::query(
+                "INSERT INTO review.event_media (id, event_id, media_id, media_type, position) \
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(event_id)
+            .bind(media_id)
+            .bind(media_type)
+            .bind(position)
+            .execute(pool)
+            .await
+            .expect("a review event media row is inserted");
+        }
+        (review_id, event_id)
+    }
+
     pub async fn attach_media_to_post(&self, pool: &PgPool, media_id: Uuid) {
         let post_id = Uuid::now_v7();
         self.track_post(post_id);
@@ -304,10 +374,15 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         .bind(&post_ids)
         .execute(&mut connection)
         .await?;
-    sqlx::query("DELETE FROM review.reviews WHERE id = ANY($1)")
-        .bind(&review_ids)
-        .execute(&mut connection)
-        .await?;
+    // Reviews written through a spawned server are not tracked by id, so they are found by their author or target.
+    sqlx::query(
+        "DELETE FROM review.reviews WHERE id = ANY($1) OR author_account_id = ANY($2) \
+         OR target_profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($2))",
+    )
+    .bind(&review_ids)
+    .bind(&account_ids)
+    .execute(&mut connection)
+    .await?;
     sqlx::query("DELETE FROM social.blocks WHERE id = ANY($1)")
         .bind(&block_ids)
         .execute(&mut connection)
