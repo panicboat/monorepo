@@ -45,7 +45,7 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
     - プロフィールの作成・無効化・有効化・削除とアカウントの削除処理は、identity のアカウントの行をロックして直列にしている。
   - 他の slice の表を読む SQL が 11 か所ある。
 - Lambda のイメージ、e2e、CI は `dystopia/server` の `dystopia-server` というバイナリを使う。
-- 足してよい外部 crate は、試作で承認されたものだけ。
+- 足してよい外部 crate は、ユーザーが承認したものだけ。
 
 ## Approaches
 
@@ -107,6 +107,14 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
   - 外部の crate は、`domain` と `application` の本番の依存だけ検査する。
     - 外部 crate を `Cargo.toml` に足すことは、コンパイラには止められないため。
   - `presentation` と `infrastructure` が互いを使わないことと、`testing` が dev-dependencies からだけ使われることも検査する。
+- 置き場所と書き方の規則のうち次のものは、`server` のテストが `src` のファイルを正規表現で読んで検査する。
+  - `server` 以外の crate で、別のドメインの `ports` と `entities` を `use` していないこと。
+    - `server` は、すべてのドメインを組み立てるため対象にしない。
+  - `infrastructure` の `postgres/<domain>/` の `INSERT`・`UPDATE`・`DELETE` が、`<domain>.` の表だけに書くこと。
+  - `domain`・`application`・`presentation` の役割のディレクトリが、Directories の表にある名前だけであること。
+  - `domain` と `application` が `Utc::now()` を呼ばないこと。
+- ソースの検査のために、構文木を読む crate は足さない。
+  - 依存を増やさずに、`Cargo.toml` からは分からない規則を検査するため。
 
 ### Directories
 
@@ -120,20 +128,36 @@ crates/
       values/
     profile/
       values/
+    review/
+      entities/
+      policies/
+      values/
     shared/
   application/src/
+    identity/
+      use_cases/
+      ports/
     media/
       use_cases/
       ports/
     profile/
       use_cases/
       ports/
+    review/
+      use_cases/
+      ports/
+    social/
+      use_cases/
+      ports/
     shared/
   infrastructure/src/
     postgres/
       connect.rs
+      identity/
       media/
       profile/
+      review/
+      social/
     s3/
       media/
     local/
@@ -145,6 +169,11 @@ crates/
       media/
         handlers/
         presenters/
+      profile/
+        presenters/
+      review/
+        handlers/
+        presenters/
       shared/
       stub/
   server/src/
@@ -152,11 +181,14 @@ crates/
     vars.rs
     composition/
   testing/src/
-    fake_caller_profiles.rs
-    fake_media_repository.rs
-    fake_media_storage.rs
-    fixed_clock.rs
-    postgres.rs
+    identity/
+    media/
+    profile/
+    review/
+    social/
+    shared/
+      fixed_clock.rs
+      postgres.rs
 ```
 
 - ドメインの名前は Ruby の slice と同じにし、`slices/` は置かない。
@@ -178,11 +210,25 @@ crates/
 
 - 1 ファイルには、公開する主な型を 1 つだけ置く。
   - その型の入力・出力・エラーは、同じファイルに置く。
+- `use_cases` に置くのは use case だけにする。
+  - use case でない部品は、port の provided method にするか、`shared` に置く。
+    - ファイルをまとめて消す処理は `MediaStorage` の provided method、日本時間の日付は `domain` の `shared` に置く。
+- `use_cases` は、ドメインの中で平らに並べ、分けない。
+  - use case のいちばん多いクチコミでも、平らなままで探せたため。
+- 読み取り用のモデルは、新しい役割のディレクトリを作らず、それを返す port または use case のファイルに置く。
+  - 別のドメインが使うものも、返す use case のファイルに置く。
+    - `ProfileSummary` は `SummarizeProfiles` のファイルに置く。
+  - 一覧の port は、一覧のためだけの型を作らず、集約を返す。
 - 複数のドメインが使うものも、持ち主のドメインに置く。
   - `AccountId` は identity、`ProfileId` は profile の `values` に置く。
 - 持ち主のドメインがないものだけを、各 crate の `shared` に置く。
   - UUID の形式の判定、`PortError`、`Clock`、middleware など。
+  - 一覧のカーソル（`Cursor`・`Listed`）と、閲覧判定で取り除いて足りないときに続きを取るページ（`Page`・`fill`）は、`application` の `shared` に置く。
+    - カーソルは `infrastructure` が作って読む、中身の見えない値にする。
   - `shared` の中は、役割のディレクトリに分けない。
+- `testing` は、ドメインごとのディレクトリに分ける。
+  - 他の crate と同じ並びにするため。
+  - ドメインに属さないもの（固定した時計、テスト用の DB の準備）は `shared` に置く。
 
 ### Domain
 
@@ -205,8 +251,15 @@ crates/
   - 相手の port や repository は使わない。
   - 間に trait を挟まない。
     - 同じ層で、use case 単位では循環しないため。
+- 文字列の ID は、use case が解析する。
+  - 読めない ID への応答が、use case ごとに違うため（「見つからない」「対象がキャストではない」など）。
+  - handler は、要求の message を、型を変えずに use case の入力へ詰め替える。
+    - proto の enum の変換と、0 を値なしとする変換だけは handler で行う。
 - 現在時刻は `Clock` という port から得る。
 - 署名付き URL は use case が作り、presenter は変換だけを行う。
+  - 別のドメインが media を URL 付きで返すときは、media の `GetMediaFiles` を呼ぶ。
+- 返す future が `Send` でなければならない所では、async closure（`AsyncFnMut`）を受け取らず、future を返す closure を受け取る。
+  - async closure の future は、use case を借りると `Send` にならず、handler から呼べないため。
 
 ### Transactions
 
@@ -223,15 +276,54 @@ pub enum Decision {
     Delete,
 }
 
-pub type Change<'a> = &'a mut (dyn FnMut(&mut Review) -> Decision + Send);
+pub type Change<'a> = &'a mut (dyn FnMut(&mut Review) -> Result<Decision, ReviewRejection> + Send);
+
+pub enum ReviewKey {
+    Review(ReviewId),
+    Event(EventId),
+}
+
+pub enum Updated {
+    Saved(Review),
+    Kept(Review),
+    Deleted(Review),
+}
+
+pub enum UpdateError {
+    NotFound,
+    Rejected(ReviewRejection),
+    Port(PortError),
+}
 
 #[async_trait]
 pub trait ReviewRepository: Send + Sync {
-    async fn update(&self, id: ReviewId, change: Change<'_>) -> Result<bool, PortError>;
+    async fn update(&self, key: ReviewKey, change: Change<'_>) -> Result<Updated, UpdateError>;
 }
 ```
 
-- 戻り値の `bool` は、対象があったかどうかを表す。
+- `change` は、集約の規則の違反を `domain` の型（`ReviewRejection`）で返す。
+  - 集約のメソッドが返すエラーと同じ型にし、`change` はそれをそのまま返す。
+  - 拒否したときは、transaction を rollback して `Rejected` を返す。
+- `update` は、`Decision` に値を持たせる代わりに、更新後の集約を `Updated` で返す。
+  - `Saved` は、書いた後に同じ transaction で読み直した集約にする。
+    - DB が持つ値（時刻の精度など）で応答するため。
+  - `Kept` は読んだときの集約、`Deleted` は消す前の集約にする。
+    - 消した集約の添付を、use case が後片付けするため。
+  - 対象が無いときは `NotFound` を返す。
+- 作る操作の port（`create`）も、書いた後に同じ transaction で読み直した集約を返す。
+- 子の ID から始まる操作は、対象を子の ID で指定する（`ReviewKey::Event`）。
+  - repository は、1 回の呼び出しの中で、子から親を探して親の行をロックし、集約を読む。
+  - use case は、集約の中の子を ID で探して操作する。
+  - 先に親の ID を引いてから `update` を呼ぶ形は採らない。
+    - 1 回の呼び出しを 1 つの transaction にする規則を、そのまま守れるため。
+- 子は、差分で保存する。
+  - repository は、読んだときの集約と `change` の後の集約を比べ、変わった行だけを書く。
+    - 親の行は、値が変わったときだけ更新する。
+    - 子は ID で比べ、増えたものを挿入し、変わったものを更新し、無くなったものを消す。
+    - 子が持つ値の並び（出来事の添付など）は、変わった子の分だけ消して入れ直す。
+  - 集約ごと置き換える形は採らない。
+    - 親の値だけを変えるときにも、全部の子を書き直すため。
+  - 並走する Ruby の monolith の書き込みも、同じ親の行をロックしてから行うので、差分で書いても書き込みを失わない。
 - `change` の中では、DB や S3 を呼べない。
   - 別のドメインに尋ねることは、`update` の前に済ませて渡す。
 - ドメインをまたぐ書き込みは、途中で失敗してもやり直せば揃うように作る。
@@ -241,9 +333,8 @@ pub trait ReviewRepository: Send + Sync {
   - 消す操作は 2 回実行しても同じ結果になるようにし、操作の対象を最後に消す。
 - プロフィールの削除は、profile の use case が各ドメインの削除の use case を順に呼び、プロフィールの行を最後に消す。
   - 仕様書（`dystopia/docs/features/profiles.md`）の「1 つのトランザクションで消す」は、profile を Rust に移すときに直す。
-- `update` の形が書けることは、使い捨てのコードと実際の Postgres で確かめた。
-  - 同じ集約への同時の操作を 50 回行い、すべて直列に処理された。
-  - 確かめたコードは、`Decision` の代わりに `bool` を返し、空の集約を repository が消す形だった。
+- `update` が Ruby の monolith の書き込みと直列になることは、`infrastructure` のテストで実際の Postgres を使って確かめる。
+  - 同じ集約に、Rust の `update` と、Ruby と同じ SQL（`FOR UPDATE` の後の書き込み）を並べて走らせる。
 
 ### Queries
 
@@ -252,6 +343,15 @@ pub trait ReviewRepository: Send + Sync {
   - 閲覧判定をメモリ上で行うと、一覧のために大量の行を読むため。
 - 別のドメインの規則による判断が要るときは、相手の use case を呼ぶ。
   - 条件で絞るだけなら、SQL で読んでよい。
+- 1 つのドメインの中で複数のファイルが使う SQL の断片は、`postgres/<domain>/sql.rs` に `macro_rules!` で置き、`concat!` でつなぐ。
+  - sqlx は `'static` の SQL しか受け取らず、`format!` で組み立てた文字列を渡せないため。
+- 別のドメインの SQL の断片は使わない。
+  - 別のドメインの表を読むときも、条件は読む側のファイルに書く。
+    - 断片を共有すると、別のドメインの SQL の変更が読む側を黙って変えるため。
+- 条件が変わる SQL も、文字列を組み立てず、1 つの静的な SQL で書く。
+  - あるかないかが変わる条件は、NULL を渡せる bind で書く（例: `$2::timestamptz IS NULL OR ...`）。
+  - ID の並びは、配列の bind と `= ANY($1)` で書く。
+  - sqlx の `QueryBuilder` は使わない。
 - 同じ規則を `domain` と SQL の両方で使うときは、`domain` を正解とし、SQL が同じ結果を返すことをテストで確かめる。
   - SQL でしか使わない条件は、SQL だけに書く。
     - 表示できるプロフィールの条件は、これに当たる。
@@ -265,6 +365,11 @@ pub trait ReviewRepository: Send + Sync {
   - middleware はそれを呼び、結果を要求に付けて handler に渡す。
 - use case のエラーを gRPC の status に変えるのは handler だけにする。
   - エラーの種類はすべて列挙し、`_` でまとめない。
+- presenter は、別のドメインの presenter を呼んでよい。
+  - use case と同じく、同じ層で循環しないため。
+  - クチコミの presenter は、profile の `ProfileSummaryPresenter` を呼ぶ。
+- 伏せる・返さないの判定は、presenter ではなく、`domain` の `policies` と use case で行う。
+  - presenter は、use case が決めた結果を message に変えるだけにする。
 
 ### Server
 
@@ -272,6 +377,12 @@ pub trait ReviewRepository: Send + Sync {
 - 依存は `composition` で手で組み立て、ドメインごとに 1 ファイルにする。
   - DI の仕組みと自動の登録は入れない。
     - 何を提供するサーバーかを、コードから読めるようにするため。
+- `composition` のドメインごとのファイルは、そのドメインの use case をまとめた構造体を返す関数を持つ。
+  - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
+  - 別のドメインに渡す use case は、構造体の中で `Arc` で持つ。
+- `composition::server` が、依存の順にドメインを組み立て、service を登録する。
+  - 順は identity → media → profile → social → review になる。
+  - `main.rs` に、ドメインの名前を出さないため。
 - 環境変数を読むのは `server` だけにし、他の crate には型付きの値を渡す。
 - AWS の認証情報だけは、AWS SDK が環境変数から自分で読む。
   - `infrastructure` の `s3` が SDK の標準の探し方（環境変数、共有設定、実行環境のロール）に任せ、設定の型を通さないため。
@@ -284,7 +395,7 @@ pub trait ReviewRepository: Send + Sync {
 | `application` | 手順とエラー | 偽の port |
 | `infrastructure` | SQL と S3 への要求 | Postgres、偽の S3 |
 | `presentation` | status と応答の変換、middleware | 偽の port |
-| `server` | 組み立てたサーバーの挙動、crate の依存 | Postgres、gRPC |
+| `server` | 組み立てたサーバーの挙動、crate の依存、ソースの規則 | Postgres、gRPC |
 
 - テストは `tests/integration/` に置き、`src` と同じ並びにする（ユーザーが選んだ）。
   - 本番のファイルにテストを混ぜないため。
@@ -292,9 +403,11 @@ pub trait ReviewRepository: Send + Sync {
   - 実行ファイルは crate ごとに 1 つにまとめる。
   - `server` の `tests/integration/` だけは、`src` と同じ並びにせず、確かめる対象ごとにファイルを分ける。
     - `server` は組み立てたサーバーを外から確かめ、`src` の `main.rs`・`vars.rs`・`composition` に 1 対 1 で対応しないため。
-    - `startup.rs` はバイナリを起動して確かめる。
+    - `startup.rs` と `review.rs` はバイナリを起動して確かめる。
+      - `review.rs` は、実際の組み立てを通して、クチコミの閲覧・伏せる表示・添付を gRPC 越しに確かめる。
     - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
-    - `architecture.rs` は crate の依存を確かめる。
+    - `architecture.rs` は、crate の依存とソースの規則を確かめる。
+    - `support.rs` は、バイナリを起動する部品を持つ。
 - 外から見えないものを使うテストだけ、別ファイル `tests.rs` に置く。
   - `src` のファイルに残すのは `#[cfg(test)]` と `mod tests;` だけにする。
   - テストのためだけに公開しない。
@@ -319,35 +432,21 @@ pub trait ReviewRepository: Send + Sync {
 - 試作の spec の Layout の節は、この設計への参照に差し替える。
 - `dystopia/server/README.md` の Layout と Request Flow を、この形に書き直す。
 - media には、読んで規則を当ててから書く集約がない。
-  - `update` の形は、本番のコードでは試せない。
+  - `update` の形は、クチコミ（[Dystopia Rust Review Design](2026-12-03-dystopia-rust-review-design.md)）が使う。
 
 ## Open Points
 
-次の項目は、media の作り直しでは決める必要がなく、意図して決めていない。
+次の項目は、media とクチコミでは決める必要がなく、意図して決めていない。
 これらは、必要とする最初のドメインを移す前に決める。
 
-- `Decision` に、拒否の理由と更新後の値を持たせるかを決めていない。
-  - `Save`・`Keep`・`Delete` だけでは、規則で拒否したことも更新後の値も use case に返らないため。
-- 子の ID から始まる操作を `update` でどう書くかを決めていない。
-  - `update` は集約をその ID だけで探すが、クチコミのイベントのように、子の ID を受け取って親の集約を更新する操作があるため。
 - 上限の中で作る操作を、集約ではない行のロックとともにどう書くかを決めていない。
   - プロフィールの作成は identity のアカウントの行をロックして直列にしていて、`update` が扱う集約の行ではないため。
-- 子（イベント・メディア）を、差分で保存するか置き換えで保存するかを決めていない。
-  - 差分は書き込みが小さい代わりに差を出す処理が要り、置き換えは単純だが、`update` を通らない書き込み（並走する Ruby の monolith のもの）を失いうるため。
-- ドメインをまたいで共有する SQL の断片と、sqlx の静的な SQL の規則の下での動的な条件の置き場を決めていない。
-  - 表示できるプロフィールの条件は 1 つのファイルの中の `concat!` で共有しているだけで、複数のファイルから使う場所も条件を組み立てる場所もないため。
-- 読み取り用のモデルとカーソルの置き場を決めていない。
-  - 役割のディレクトリは集約と値を前提にしていて、今は `ports` のファイルの中にしか置けないため。
-- presenter が別のドメインの presenter を使ってよいかと、ID から URL つきの media を返す use case をどのドメインに置くかを決めていない。
-  - URL は use case が作り presenter は変換だけを行うと決めているが、投稿やクチコミの応答に media を含めるとき、別のドメインの presenter を呼んでよいかと、その use case の置き場が決まっていないため。
-- `composition/media.rs` が別のドメインに media の use case を渡す形と、ドメインごとのファイルの間で作る順を決めていない。
-  - use case は循環せず直接呼び合うので順は付けられるが、`composition/media.rs` は repository と storage を中で作っていて、作った use case を他のファイルへ渡す口がないため。
-- 閲覧者がいなくてもよい RPC の handler の入口と、文字列の ID をどこで解析するか（handler か use case か）を決めていない。
-  - media の handler は必ずプロフィールを要し、ID の解析は use case に置いたが、ログインなしで呼べる RPC や、ID を複数持つ要求で同じ形が通るかを確かめていないため。
-- 大きなドメインで `use_cases` を分けるかと、`testing` をドメインごとに分けるかを決めていない。
-  - 今は use case も `testing` のファイルも 1 つのディレクトリに平らに並べていて、数の多いドメインで読みやすさを保てるかを確かめていないため。
-- 別のドメインの ports・entities を使わないこと、別のドメインの表に書き込まないこと、役割のディレクトリの名前、`domain` と `application` で `Utc::now()` を呼ばないことを、機械的に検査するかを決めていない。
-  - crate の依存と違って `Cargo.toml` からは検査できず、別の仕組みが要るため。
+  - クチコミの作成には上限がなく、この形を試せていないため。
+- use case の呼び出しがドメインの単位で循環するときの組み立て方を決めていない。
+  - `composition::server` はドメインを依存の順に組み立てて構造体を渡すので、互いの use case を使う 2 つのドメインは、どちらも先に組み立てられないため。
+  - クチコミが使うドメインの間では、循環が起きなかったため。
+- 閲覧者がいなくてもよい RPC の handler の入口を決めていない。
+  - media とクチコミの handler は、どれも使用中のプロフィールを要し、ログインなしで呼べる RPC を試せていないため。
 
 ## Left to the builder
 

@@ -15,8 +15,10 @@ media の試作は、規則が少なく、他のドメインとのつながり�
 - Open Points のうち、クチコミで試せるものに答えを出し、土台の設計に反映する。
 - 本番品質で作って main に merge する。
 - e2e では、クチコミを Rust に向けて確かめる。
-  - main の e2e は、2026-11-28 から設定のエラー（`INVALID_CONFIG`）でテストが 1 本も動いていない。
-  - e2e の修正を別の PR にして、クチコミの PR の下に積む（ユーザーが選んだ）。
+  - main の e2e は、2026-11-22（e2e 0.24.0）から、テストを集める段階のエラー（`COLLECTION_ERROR`）でテストが 1 本も動いていない。
+    - e2e 0.24.0 から、テストの本体で fixture を分割代入しないと集められなくなったため。
+  - 加えて、e2e と `@e2e-dev/web` が 2 つの版の core を使い、設定のエラー（`INVALID_CONFIG`）になる。
+  - 2 つの e2e の修正を別の PR にして、クチコミの PR の下に積む（ユーザーが選んだ）。
 
 ## Non-goals
 
@@ -140,7 +142,7 @@ pub enum UpdateError {
 pub enum Updated {
     Saved(Review),
     Kept(Review),
-    Deleted,
+    Deleted(Review),
 }
 
 async fn update(&self, key: ReviewKey, change: Change<'_>) -> Result<Updated, UpdateError>;
@@ -149,7 +151,11 @@ async fn update(&self, key: ReviewKey, change: Change<'_>) -> Result<Updated, Up
 - 拒否したときは、transaction を rollback する。
 - use case は、`UpdateError` を自分のエラーに写す。
 - `Decision` に値を持たせる代わりに、更新後の集約を `Updated` で返す。
-  - closure が集約を変えたあとの状態を、そのまま応答に使えるため。
+  - 更新後の状態を、そのまま応答に使えるため。
+  - `Saved` は、書いた後に同じ transaction で読み直した集約にする。
+    - Ruby は書いた後に読み直した DB の値（マイクロ秒の精度の時刻など）で応答するため。
+  - `Deleted` は、消す前の集約を持つ。
+    - 消したクチコミの添付を、use case が後片付けするため。
 - 土台の設計の `Result<bool, PortError>` の形は、この形に置き換える。
 
 ### Open Point: Child key
@@ -188,6 +194,7 @@ pub enum ReviewKey {
 - クチコミの作成には上限がないため、クチコミでは試せない。
   - Open Points に残す。
 - 作成は、集約を作る use case が `create` の port を 1 回呼び、クチコミ・最初の出来事・添付を 1 transaction で保存する。
+  - `create` は、書いた後に同じ transaction で読み直した集約を返す（`Saved` と同じ理由）。
 
 ### Open Point: SQL fragments and dynamic conditions
 
@@ -233,8 +240,9 @@ pub enum ReviewKey {
 
 - `composition` のファイルは、ドメインごとに、そのドメインの use case をまとめた構造体を返す関数にする。
   - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
-- `main.rs` は、依存の順に呼ぶ。
+- `composition::server` が、依存の順に呼ぶ。
   - identity → media → profile → social → review。
+  - `main.rs` にドメインの名前を出さないため（土台の設計の Server の節）。
 - media の repository と storage の組み立ても、この形に合わせて書き直す。
 - 循環するドメインの組み立ては、クチコミでは起きないため試せない。
   - Open Points に残す。
@@ -274,7 +282,9 @@ pub enum ReviewKey {
 - Ruby と同じ status の code と message を返す。
   - 書き手でない、ゲストでないは `PERMISSION_DENIED`。
   - 規則の違反、見つからない、見られないは `INVALID_ARGUMENT`。
-  - DB の check 制約の違反は `INVALID_ARGUMENT`（「Review state changed」）。
+  - DB の check 制約の違反（Ruby の「Review state changed」）は扱わない。
+    - 評価・段階・添付の種別の範囲は `domain` が先に検査し、Rust からは起きないため。
+    - 起きたときは、他の DB のエラーと同じく `INTERNAL` になる。
   - 呼び出し元の判定の失敗は、media と同じ。
 - エラーの種類は handler で全部列挙し、`_` でまとめない。
 

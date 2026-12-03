@@ -2,22 +2,24 @@
 
 ## What
 
-`media.v1.MediaService` を提供する Rust の gRPC サーバー。
-利用者から見た挙動は monolith の media slice と同じで、`media.files` の表と S3 バケットを共有する。
+`media.v1.MediaService` と `review.v1.ReviewService` を提供する Rust の gRPC サーバー。
+利用者から見た挙動は monolith の media slice・review slice と同じで、`media` と `review` の schema の表と S3 バケットを共有する。
 
-- monolith も media slice を持つ。
+- monolith も media slice と review slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。
-- frontend は `MEDIA_SERVICE_URL` で media の向き先を選ぶ。
+- frontend は `MEDIA_SERVICE_URL` で media の向き先を、`REVIEW_SERVICE_URL` でクチコミの向き先を選ぶ。
   - 設定すればこのサーバーに向き、無ければ monolith に向く。
+- クチコミが頼る identity・profile・social・media の判定は、このサーバーの中の use case として持つ。
+  - それらのドメインの RPC は提供しない。
 - DB の migration はこのサーバーが持たない。
   - 表は monolith（Hanami）が作る。
 
-機能の仕様は [メディア](../docs/features/media.md) にある。
+機能の仕様は [メディア](../docs/features/media.md) と [クチコミ](../docs/features/reviews.md) にある。
 
 ## Why
 
-monolith を Rust に移すかを決めるために、media slice だけを Rust で作り、Ruby と並べて動かして測る。
-設計と測る項目は [Dystopia Rust Media Pilot Design](../../docs/superpowers/specs/2026-11-28-dystopia-rust-media-pilot-design.md) にある。
+monolith を Rust に移すかを決めるために、media slice と review slice を Rust で作り、Ruby と並べて動かして測る。
+設計と測る項目は [Dystopia Rust Media Pilot Design](../../docs/superpowers/specs/2026-11-28-dystopia-rust-media-pilot-design.md) と [Dystopia Rust Review Design](../../docs/superpowers/specs/2026-12-03-dystopia-rust-review-design.md) にある。
 
 ## Configuration
 
@@ -64,7 +66,8 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
 | port | `MediaRepository` | `crates/application/src/media/ports/media_repository.rs` |
 | port の実装 | `PgMediaRepository` | `crates/infrastructure/src/postgres/media/media_repository.rs` |
 | gRPC の受け口 | `MediaHandler` | `crates/presentation/src/grpc/media/handlers/media_handler.rs` |
-| 依存の組み立て | `media::service` | `crates/server/src/composition/media.rs` |
+| 依存の組み立て | `media::use_cases`・`media::service` | `crates/server/src/composition/media.rs` |
+| ドメインを組み立てる順 | `composition::server` | `crates/server/src/composition/mod.rs` |
 
 - 置ける役割のディレクトリは次のものだけで、無い役割のディレクトリは作らない。
   - `domain` は `entities`（集約）・`values`（値だけの型）・`policies`（複数の集約にまたがる規則）。
@@ -76,8 +79,32 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
 - 複数のドメインが使うものも、持ち主のドメインに置く。
   - `AccountId` は `identity`、`ProfileId` は `profile` の `values` にある。
 - 持ち主のドメインがないものだけを、各 crate の `shared` に置く。
-  - `PortError`・`Clock`・UUID の形式の判定・middleware など。
+  - `PortError`・`Clock`・UUID の形式の判定・middleware・一覧のカーソルなど。
 - `crates/presentation/src/grpc/stub` は proto から生成したコードで、commit する。
+
+ドメインの間の呼び出しは、次の形にする。
+
+- use case は、別のドメインの use case を直接呼ぶ。
+  - 別のドメインの port や repository は使わない。
+  - クチコミの use case は、identity・profile・social・media の use case を呼ぶ。
+- presenter は、別のドメインの presenter を呼んでよい。
+  - クチコミの presenter は、profile の `ProfileSummaryPresenter` を呼ぶ。
+- `composition` のドメインごとのファイルは、そのドメインの use case をまとめた構造体を返す。
+  - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
+  - `composition::server` が、identity → media → profile → social → review の順に組み立て、service を登録する。
+
+```mermaid
+flowchart LR
+  review --> identity
+  review --> profile
+  review --> social
+  review --> media
+  social --> profile
+  profile --> media
+```
+
+- 矢印は、use case を呼ぶ向きを表す。
+- 別のドメインの `ports` と `entities` を使わないことは、`crates/server/tests/integration/architecture.rs` が検査する。
 
 ## Request Flow
 
@@ -139,6 +166,49 @@ sequenceDiagram
 - 署名付き URL は use case が作り、presenter は変換だけを行う。
 - 図の `S3MediaStorage` は `MEDIA_STORAGE` が `s3` のときの実装で、`local` のときは `LocalMediaStorage` が同じ port を実装する。
 
+`CreateReview` を例にした、別のドメインの use case を呼ぶ RPC の流れ。
+middleware と access log は上の図と同じなので省く。
+
+```mermaid
+sequenceDiagram
+  participant M as Middleware
+  box rgba(37, 99, 235, 0.12) presentation
+    participant H as ReviewHandler
+    participant P as ReviewPresenter
+  end
+  box rgba(217, 119, 6, 0.14) application
+    participant UC as CreateReview
+    participant O as 別のドメインの use case
+    participant PR as PresentReviews
+  end
+  box rgba(124, 58, 237, 0.12) domain
+    participant R as Review
+  end
+  box rgba(22, 163, 74, 0.12) infrastructure
+    participant RP as PgReviewRepository
+  end
+  participant DB as Postgres
+
+  M->>H: 要求 + Caller
+  H->>UC: call（ID は文字列のまま）
+  UC->>O: ゲストか、対象がキャストか、同じアカウントか、自分の media か
+  UC->>R: 出来事の検査と集約の作成
+  UC->>RP: ReviewRepository port の create
+  RP->>DB: INSERT と、同じ transaction での読み直し
+  UC->>PR: one
+  PR->>O: プロフィールの要約、鍵を通れるか、media の URL
+  PR-->>UC: ReviewView
+  UC-->>H: ReviewView / CreateReviewError
+  H->>P: ReviewView
+  P->>P: ProfileSummaryPresenter で当事者を変換する
+  P-->>H: 応答の message
+  H-->>M: 応答 / Status
+```
+
+- 別のドメインに尋ねることは、use case が相手の use case を直接呼んで行う。
+- 文字列の ID は use case が解析し、handler は要求の message を型を変えずに渡す。
+- 伏せる・返さないの判定は `PresentReviews` と `domain` の `policies` が行い、presenter は変換だけを行う。
+
 ## Development
 
 全 crate のテストは `cargo test --workspace` で実行する。
@@ -153,7 +223,7 @@ monolith の migration を済ませた `monolith_test` に接続するので、�
 接続先は `TEST_DATABASE_URL` で変えられる。
 
 proto から Rust のコードを生成するには、`bin/codegen` を実行する。
-`proto/dystopia/media` から `crates/presentation/src/grpc/stub` に出力する。
+`proto/dystopia` の media・review・profile から `crates/presentation/src/grpc/stub` に出力する。
 buf が必要で、生成したコードは commit する。
 
 ```bash
@@ -165,11 +235,13 @@ buf が必要で、生成したコードは commit する。
 
 - 各 crate の `tests/integration/` に、`src` と同じ並びで置く。
   - `server` の `tests/integration/` は、`src` と同じ並びにせず、確かめる対象ごとのファイルにする。
-    - `startup.rs` はバイナリを起動して確かめる。
+    - `startup.rs` と `review.rs` はバイナリを起動して確かめる。
     - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
-    - `architecture.rs` は crate の依存を確かめる。
+    - `architecture.rs` は、crate の依存とソースの規則を確かめる。
+    - `support.rs` は、バイナリを起動する部品を持つ。
 - 外から見えないものを使うテストだけ、`<ファイル名>/tests.rs` に置く。
   - `caller.rs` のテストは `caller/tests.rs` に置き、`caller.rs` に残すのは `#[cfg(test)]` と `mod tests;` だけにする。
   - テストのためだけに公開しない。
-- 偽の port と DB の準備は `testing` に置く。
+- 偽の port と DB の準備は `testing` に、ドメインごとのディレクトリに分けて置く。
+  - DB の準備と固定した時計は `testing` の `shared` に置く。
   - `application` と `domain` の `tests.rs` からは使えず、他の crate の `tests.rs` と、すべての crate の `tests/` から使える。

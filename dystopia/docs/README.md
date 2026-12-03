@@ -21,7 +21,7 @@ flowchart LR
   Browser -->|HTTPS| CloudFront
   CloudFront --> Frontend["frontend<br>Next.js（画面 + API route）"]
   Frontend -->|gRPC| Monolith["monolith<br>Hanami（slice ごとの gRPC サービス）"]
-  Frontend -->|media の gRPC| Server["server<br>Rust（media の gRPC）"]
+  Frontend -->|media・クチコミの gRPC| Server["server<br>Rust（media・review の gRPC）"]
   Monolith --> DB[(PostgreSQL<br>slice ごとの schema)]
   Server --> DB
   Frontend --> Cognito[Cognito]
@@ -39,9 +39,11 @@ flowchart LR
   - slice ごとに proto のパッケージを持つ
   - アプリのテーブルは slice ごとの schema に置く
     - feed と discovery はテーブルを持たず、schema も作らない
-- server は media の gRPC サービス（`media.v1.MediaService`）だけを Rust で提供する。
+- server は media と review の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`）を Rust で提供する。
   - frontend の `MEDIA_SERVICE_URL` が server を指すときは、media のアップロード URL と配信 URL を server が発行し、指さないときは monolith が発行する。
-  - server と monolith の media slice は同じ `media.files` の行を読み書きする。
+  - frontend の `REVIEW_SERVICE_URL` が server を指すときは、クチコミの RPC を server が処理し、指さないときは monolith が処理する。
+  - server と monolith の media slice・review slice は、同じ `media` と `review` の schema の行を読み書きする。
+  - クチコミが頼る identity・profile・social・media の判定は、server の中の use case として持つ。
 - monolith の post・profile・review の各 slice とアカウントの削除処理は、同じプロセス内で media slice を呼ぶ。
 - slice 間の連携は同じプロセス内の呼び出しで行う。
   - 呼び出し先は相手 slice の use case または repository。
