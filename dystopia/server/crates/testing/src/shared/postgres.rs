@@ -46,6 +46,8 @@ pub struct Cleanup {
     account_ids: Mutex<Vec<Uuid>>,
     post_ids: Mutex<Vec<Uuid>>,
     review_ids: Mutex<Vec<Uuid>>,
+    block_ids: Mutex<Vec<Uuid>>,
+    follow_ids: Mutex<Vec<Uuid>>,
 }
 
 impl Cleanup {
@@ -69,6 +71,43 @@ impl Cleanup {
     // Deleting a review cascades to its events and their media rows.
     pub fn track_review(&self, id: Uuid) {
         self.review_ids.lock().unwrap().push(id);
+    }
+
+    pub async fn insert_block(&self, pool: &PgPool, blocker_id: Uuid, blocked_id: Uuid) {
+        let id = Uuid::now_v7();
+        self.block_ids.lock().unwrap().push(id);
+        sqlx::query(
+            "INSERT INTO social.blocks (id, blocker_profile_id, blocked_profile_id) \
+             VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(blocker_id)
+        .bind(blocked_id)
+        .execute(pool)
+        .await
+        .expect("a block is inserted");
+    }
+
+    pub async fn insert_follow(
+        &self,
+        pool: &PgPool,
+        follower_id: Uuid,
+        followee_id: Uuid,
+        status: &str,
+    ) {
+        let id = Uuid::now_v7();
+        self.follow_ids.lock().unwrap().push(id);
+        sqlx::query(
+            "INSERT INTO social.follows (id, follower_profile_id, followee_profile_id, status) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(id)
+        .bind(follower_id)
+        .bind(followee_id)
+        .bind(status)
+        .execute(pool)
+        .await
+        .expect("a follow is inserted");
     }
 
     pub async fn create_profile(&self, pool: &PgPool) -> (Uuid, Uuid) {
@@ -247,6 +286,8 @@ struct TrackedRows {
     account_ids: Vec<Uuid>,
     post_ids: Vec<Uuid>,
     review_ids: Vec<Uuid>,
+    block_ids: Vec<Uuid>,
+    follow_ids: Vec<Uuid>,
 }
 
 async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
@@ -255,6 +296,8 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         account_ids,
         post_ids,
         review_ids,
+        block_ids,
+        follow_ids,
     } = rows;
     let mut connection = PgConnection::connect(&database_url()).await?;
     sqlx::query("DELETE FROM post.posts WHERE id = ANY($1)")
@@ -263,6 +306,14 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         .await?;
     sqlx::query("DELETE FROM review.reviews WHERE id = ANY($1)")
         .bind(&review_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query("DELETE FROM social.blocks WHERE id = ANY($1)")
+        .bind(&block_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query("DELETE FROM social.follows WHERE id = ANY($1)")
+        .bind(&follow_ids)
         .execute(&mut connection)
         .await?;
     sqlx::query(
@@ -298,6 +349,8 @@ impl Drop for Cleanup {
             account_ids: std::mem::take(&mut *self.account_ids.lock().unwrap()),
             post_ids: std::mem::take(&mut *self.post_ids.lock().unwrap()),
             review_ids: std::mem::take(&mut *self.review_ids.lock().unwrap()),
+            block_ids: std::mem::take(&mut *self.block_ids.lock().unwrap()),
+            follow_ids: std::mem::take(&mut *self.follow_ids.lock().unwrap()),
         };
         // A pool belongs to the test's runtime, so a thread with its own runtime and connection removes the rows.
         let outcome = std::thread::spawn(move || {
