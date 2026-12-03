@@ -317,7 +317,7 @@ fn event_row_changed(before: &ReviewEvent, after: &ReviewEvent) -> bool {
         || before.updated_at != after.updated_at
 }
 
-// Only changed rows are written, so a row Ruby wrote under the same lock is never overwritten.
+// Replacing the aggregate would rewrite all events and their media when only the rating changes.
 async fn save_changes(
     connection: &mut PgConnection,
     before: &Review,
