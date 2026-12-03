@@ -9,28 +9,28 @@ export const FOLLOW_REQUIRED_NOTICE = '相手をフォローするとメッセ�
 
 const THREAD_HREF_PREFIX = '/messages/';
 
-export function messageInput(fx: SessionFixtures): Locator {
-  return fx.screen.getByLabel('メッセージ本文');
+export function messageInput({ screen }: Pick<SessionFixtures, 'screen'>): Locator {
+  return screen.getByLabel('メッセージ本文');
 }
 
-export async function sendFromProfile(fx: SessionFixtures, recipient: SeedAccount, body: string): Promise<void> {
-  await openProfile(fx, recipient.username);
-  await fx.screen.getByRole('button', 'メッセージ').click();
-  await messageInput(fx).fill(body);
-  await fx.screen.getByRole('button', '送信').click();
-  await expect(text(fx, body)).toBeVisible();
+export async function sendFromProfile({ app, screen }: SessionFixtures, recipient: SeedAccount, body: string): Promise<void> {
+  await openProfile({ app }, recipient.username);
+  await screen.getByRole('button', 'メッセージ').click();
+  await messageInput({ screen }).fill(body);
+  await screen.getByRole('button', '送信').click();
+  await expect(text({ screen }, body)).toBeVisible();
 }
 
 // The row also links to the profile, so the thread link is told apart by its href.
-export async function openThread(fx: SessionFixtures, counterpart: SeedAccount): Promise<void> {
-  await fx.app.open('/messages');
-  const row = fx.screen.getByRole('article').filter({ hasText: counterpart.displayName });
+export async function openThread({ app, screen }: SessionFixtures, counterpart: SeedAccount): Promise<void> {
+  await app.open('/messages');
+  const row = screen.getByRole('article').filter({ hasText: counterpart.displayName });
   await expect(row).toBeVisible();
   for (const link of await row.getByRole('link').all()) {
     if ((await link.getAttribute('href'))?.startsWith(THREAD_HREF_PREFIX)) {
       await link.click();
       // The restriction defaults to none until the thread loads, so wait for the counterpart's name in the heading.
-      await expect(fx.screen.getByRole('heading', /とのメッセージ/).filter({ hasText: counterpart.displayName })).toBeVisible();
+      await expect(screen.getByRole('heading', /とのメッセージ/).filter({ hasText: counterpart.displayName })).toBeVisible();
       return;
     }
   }

@@ -13,54 +13,54 @@ const HIDDEN_GUEST_NAME = '（非公開のゲスト）';
 const WRITE_REVIEW_BUTTON = 'このキャストのクチコミを書く';
 
 // The item under test is the absent one, so the seed review marks the loaded tab.
-function seedReviewCard(fx: SessionFixtures): Locator {
-  return reviewCards(fx).filter({ hasText: SEED.accounts.shiro.displayName });
+function seedReviewCard({ screen }: Pick<SessionFixtures, 'screen'>): Locator {
+  return reviewCards({ screen }).filter({ hasText: SEED.accounts.shiro.displayName });
 }
 
-function writeReviewButton(fx: SessionFixtures): Locator {
-  return fx.screen.getByRole('button', WRITE_REVIEW_BUTTON);
+function writeReviewButton({ screen }: Pick<SessionFixtures, 'screen'>): Locator {
+  return screen.getByRole('button', WRITE_REVIEW_BUTTON);
 }
 
-async function createLockedGuest(fx: SessionFixtures): Promise<SeedAccount> {
-  const guest = await createAccount(fx, 'guest');
-  const edit = fx.screen.getByRole('button', 'プロフィールを編集');
-  const lock = fx.screen.getByRole('switch', 'プロフィールに鍵をかける');
-  await openProfile(fx, guest.username);
+async function createLockedGuest({ app, screen }: SessionFixtures): Promise<SeedAccount> {
+  const guest = await createAccount({ app, screen }, 'guest');
+  const edit = screen.getByRole('button', 'プロフィールを編集');
+  const lock = screen.getByRole('switch', 'プロフィールに鍵をかける');
+  await openProfile({ app }, guest.username);
   await edit.click();
   await lock.click();
-  await fx.screen.getByRole('button', '保存').click();
+  await screen.getByRole('button', '保存').click();
   await expect(lock).toHaveCount(0);
-  await openProfile(fx, guest.username);
+  await openProfile({ app }, guest.username);
   await edit.click();
   await expect(lock).toBeChecked();
   return guest;
 }
 
 describe('reviews.md / 作成', () => {
-  test('a cast cannot write a review', async (fx) => {
-    await signIn(fx, SEED.accounts.jiro.phone);
-    await openReviewsTab(fx, SEED.accounts.rin.username);
-    await expect(writeReviewButton(fx)).toBeVisible();
+  test('a cast cannot write a review', async ({ app, screen }) => {
+    await signIn({ app, screen }, SEED.accounts.jiro.phone);
+    await openReviewsTab({ app }, SEED.accounts.rin.username);
+    await expect(writeReviewButton({ screen })).toBeVisible();
 
-    await switchUser(fx, SEED.accounts.yuna.phone);
-    await openReviewsTab(fx, SEED.accounts.rin.username);
-    await expectHiddenAfter(seedReviewCard(fx), writeReviewButton(fx));
+    await switchUser({ app, screen }, SEED.accounts.yuna.phone);
+    await openReviewsTab({ app }, SEED.accounts.rin.username);
+    await expectHiddenAfter(seedReviewCard({ screen }), writeReviewButton({ screen }));
   });
 });
 
 describe('reviews.md / 鍵付きのゲストの名前', () => {
-  test("a locked guest's review shows the body but hides the name from non-followers", async (fx) => {
-    const author = await createLockedGuest(fx);
+  test("a locked guest's review shows the body but hides the name from non-followers", async ({ app, screen }) => {
+    const author = await createLockedGuest({ app, screen });
     const note = `e2e review note ${Date.now()}`;
-    await writeReview(fx, SEED.accounts.rin, note);
-    const review = reviewCards(fx).filter({ hasText: note });
+    await writeReview({ app, screen }, SEED.accounts.rin, note);
+    const review = reviewCards({ screen }).filter({ hasText: note });
 
-    await switchUser(fx, SEED.accounts.rin.phone);
-    await openReviewsTab(fx, SEED.accounts.rin.username);
+    await switchUser({ app, screen }, SEED.accounts.rin.phone);
+    await openReviewsTab({ app }, SEED.accounts.rin.username);
     await expect(review.filter({ hasText: author.displayName })).toBeVisible();
 
-    await switchUser(fx, SEED.accounts.jiro.phone);
-    await openReviewsTab(fx, SEED.accounts.rin.username);
-    await expectHiddenAfter(review.filter({ hasText: HIDDEN_GUEST_NAME }), text(fx, author.displayName));
+    await switchUser({ app, screen }, SEED.accounts.jiro.phone);
+    await openReviewsTab({ app }, SEED.accounts.rin.username);
+    await expectHiddenAfter(review.filter({ hasText: HIDDEN_GUEST_NAME }), text({ screen }, author.displayName));
   });
 });

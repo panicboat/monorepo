@@ -5,16 +5,16 @@ import { createAccount, switchToCreated } from './support/session.ts';
 import { follow } from './support/social.ts';
 
 describe('notifications.md / 通知の種類', () => {
-  test('a follow reaches the followed profile as a notification', async (fx) => {
-    const guest = await createAccount(fx, 'guest');
-    await fx.app.clearState();
-    const cast = await createAccount(fx, 'cast');
+  test('a follow reaches the followed profile as a notification', async ({ app, screen }) => {
+    const guest = await createAccount({ app, screen }, 'guest');
+    await app.clearState();
+    const cast = await createAccount({ app, screen }, 'cast');
 
-    await switchToCreated(fx, guest);
-    await follow(fx, cast);
+    await switchToCreated({ app, screen }, guest);
+    await follow({ app, screen }, cast);
 
-    await switchToCreated(fx, cast);
-    await fx.app.open('/notifications');
-    await expect(text(fx, guest.displayName)).toBeVisible();
+    await switchToCreated({ app, screen }, cast);
+    await app.open('/notifications');
+    await expect(text({ screen }, guest.displayName)).toBeVisible();
   });
 });

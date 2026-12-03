@@ -9,50 +9,50 @@ import { expectHiddenAfter } from './support/visibility.ts';
 const LOCKED_NOTICE = 'フォローすると見られます';
 const NO_SCHEDULES_MESSAGE = '予定はありません';
 
-async function openScheduleTab(fx: SessionFixtures, username: string): Promise<void> {
-  await fx.app.open(`/u/${username}?tab=schedule`);
+async function openScheduleTab({ app }: Pick<SessionFixtures, 'app'>, username: string): Promise<void> {
+  await app.open(`/u/${username}?tab=schedule`);
 }
 
-async function openComposeMenu(fx: SessionFixtures): Promise<void> {
-  await fx.screen.getByRole('button', '作成メニュー').click();
+async function openComposeMenu({ screen }: Pick<SessionFixtures, 'screen'>): Promise<void> {
+  await screen.getByRole('button', '作成メニュー').click();
 }
 
 describe('schedules.md / 予定の見え方', () => {
-  test('a non-follower sees the follow notice in place of the schedules of a locked cast', async (fx) => {
-    await signIn(fx, SEED.accounts.taro.phone);
-    await openScheduleTab(fx, SEED.accounts.mio.username);
-    await expect(text(fx, SEED.schedules.mio)).toBeVisible();
+  test('a non-follower sees the follow notice in place of the schedules of a locked cast', async ({ app, screen }) => {
+    await signIn({ app, screen }, SEED.accounts.taro.phone);
+    await openScheduleTab({ app }, SEED.accounts.mio.username);
+    await expect(text({ screen }, SEED.schedules.mio)).toBeVisible();
 
-    await switchUser(fx, SEED.accounts.jiro.phone);
-    await openScheduleTab(fx, SEED.accounts.mio.username);
-    await expectHiddenAfter(text(fx, LOCKED_NOTICE), text(fx, SEED.schedules.mio));
+    await switchUser({ app, screen }, SEED.accounts.jiro.phone);
+    await openScheduleTab({ app }, SEED.accounts.mio.username);
+    await expectHiddenAfter(text({ screen }, LOCKED_NOTICE), text({ screen }, SEED.schedules.mio));
   });
 
-  test('a guest blocked by a cast sees none of her schedules', async (fx) => {
-    await signIn(fx, SEED.accounts.jiro.phone);
-    await openScheduleTab(fx, SEED.accounts.rin.username);
-    await expect(text(fx, SEED.schedules.rin)).toBeVisible();
+  test('a guest blocked by a cast sees none of her schedules', async ({ app, screen }) => {
+    await signIn({ app, screen }, SEED.accounts.jiro.phone);
+    await openScheduleTab({ app }, SEED.accounts.rin.username);
+    await expect(text({ screen }, SEED.schedules.rin)).toBeVisible();
 
-    await switchUser(fx, SEED.accounts.taro.phone);
-    await openScheduleTab(fx, SEED.accounts.rin.username);
-    await expectHiddenAfter(text(fx, NO_SCHEDULES_MESSAGE), text(fx, SEED.schedules.rin));
+    await switchUser({ app, screen }, SEED.accounts.taro.phone);
+    await openScheduleTab({ app }, SEED.accounts.rin.username);
+    await expectHiddenAfter(text({ screen }, NO_SCHEDULES_MESSAGE), text({ screen }, SEED.schedules.rin));
   });
 });
 
 describe('schedules.md / 登録できるユーザー', () => {
-  test('a guest has no schedule tab and no 予定 in the compose menu or the bottom menu', async (fx) => {
-    await signIn(fx, SEED.accounts.yuna.phone);
-    await openProfile(fx, SEED.accounts.yuna.username);
-    await expect(fx.screen.getByRole('tab', '予定')).toBeVisible();
-    await expect(fx.screen.getByRole('button', '予定')).toBeVisible();
-    await openComposeMenu(fx);
-    await expect(fx.screen.getByRole('menuitem', '予定')).toBeVisible();
+  test('a guest has no schedule tab and no 予定 in the compose menu or the bottom menu', async ({ app, screen }) => {
+    await signIn({ app, screen }, SEED.accounts.yuna.phone);
+    await openProfile({ app }, SEED.accounts.yuna.username);
+    await expect(screen.getByRole('tab', '予定')).toBeVisible();
+    await expect(screen.getByRole('button', '予定')).toBeVisible();
+    await openComposeMenu({ screen });
+    await expect(screen.getByRole('menuitem', '予定')).toBeVisible();
 
-    await switchUser(fx, SEED.accounts.taro.phone);
-    await openProfile(fx, SEED.accounts.taro.username);
-    await expectHiddenAfter(fx.screen.getByRole('tab', '投稿'), fx.screen.getByRole('tab', '予定'));
-    await expectHiddenAfter(fx.screen.getByRole('link', 'クチコミ'), fx.screen.getByRole('button', '予定'));
-    await openComposeMenu(fx);
-    await expectHiddenAfter(fx.screen.getByRole('menuitem', '投稿'), fx.screen.getByRole('menuitem', '予定'));
+    await switchUser({ app, screen }, SEED.accounts.taro.phone);
+    await openProfile({ app }, SEED.accounts.taro.username);
+    await expectHiddenAfter(screen.getByRole('tab', '投稿'), screen.getByRole('tab', '予定'));
+    await expectHiddenAfter(screen.getByRole('link', 'クチコミ'), screen.getByRole('button', '予定'));
+    await openComposeMenu({ screen });
+    await expectHiddenAfter(screen.getByRole('menuitem', '投稿'), screen.getByRole('menuitem', '予定'));
   });
 });

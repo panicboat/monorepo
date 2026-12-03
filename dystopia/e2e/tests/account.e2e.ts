@@ -9,11 +9,11 @@ import { expectHiddenAfter } from './support/visibility.ts';
 const MISSING_GUEST_NAME = '（無効なゲスト）';
 
 describe('account.md / ログイン', () => {
-  test('a seeded cast signs in and reaches the home feed', async (fx) => {
-    await signIn(fx, SEED.accounts.yuna.phone);
-    await expect(fx.browser).toHaveURL('/');
-    await fx.app.open(`/u/${SEED.accounts.yuna.username}`);
-    await expect(fx.screen.getByText(SEED.posts.yunaPublic, { exact: false, visible: true }).first()).toBeVisible();
+  test('a seeded cast signs in and reaches the home feed', async ({ app, screen, browser }) => {
+    await signIn({ app, screen }, SEED.accounts.yuna.phone);
+    await expect(browser).toHaveURL('/');
+    await app.open(`/u/${SEED.accounts.yuna.username}`);
+    await expect(screen.getByText(SEED.posts.yunaPublic, { exact: false, visible: true }).first()).toBeVisible();
   });
 
   test('a wrong password is rejected with the sign-in error message', async ({ app, screen }) => {
@@ -26,37 +26,37 @@ describe('account.md / ログイン', () => {
 });
 
 describe('account.md / 登録', () => {
-  test('a new guest signs up with the confirmation code and completes onboarding', async (fx) => {
-    const account = await createAccount(fx, 'guest');
-    await fx.app.open(`/u/${account.username}`);
-    await expect(fx.screen.getByText(account.displayName, { visible: true }).first()).toBeVisible();
+  test('a new guest signs up with the confirmation code and completes onboarding', async ({ app, screen }) => {
+    const account = await createAccount({ app, screen }, 'guest');
+    await app.open(`/u/${account.username}`);
+    await expect(screen.getByText(account.displayName, { visible: true }).first()).toBeVisible();
   });
 });
 
 describe('account.md / 退会', () => {
-  test('a withdrawn guest is signed out, hidden from others with its review kept under a masked name, and restored by signing in', async (fx) => {
-    const guest = await createAccount(fx, 'guest');
+  test('a withdrawn guest is signed out, hidden from others with its review kept under a masked name, and restored by signing in', async ({ app, screen, browser }) => {
+    const guest = await createAccount({ app, screen }, 'guest');
     const note = `e2e review note ${Date.now()}`;
-    await writeReview(fx, SEED.accounts.rin, note);
+    await writeReview({ app, screen }, SEED.accounts.rin, note);
 
-    await fx.app.open('/settings');
-    await fx.screen.getByRole('button', '退会する').click();
-    await fx.screen.getByRole('dialog').getByRole('button', '退会する').click();
+    await app.open('/settings');
+    await screen.getByRole('button', '退会する').click();
+    await screen.getByRole('dialog').getByRole('button', '退会する').click();
     // The shell sends a signed-out /settings to /login before the push to / lands, so either path marks the sign-out.
-    await expect(fx.browser).toHaveURL(/\/(login)?$/);
-    await fx.app.open('/settings');
-    await expect(fx.browser).toHaveURL('/login');
+    await expect(browser).toHaveURL(/\/(login)?$/);
+    await app.open('/settings');
+    await expect(browser).toHaveURL('/login');
 
-    await signIn(fx, SEED.accounts.jiro.phone);
-    await openProfile(fx, guest.username);
-    await expectHiddenAfter(text(fx, PROFILE_NOT_FOUND_MESSAGE), text(fx, guest.displayName));
-    await openReviewsTab(fx, SEED.accounts.rin.username);
-    const review = reviewCards(fx).filter({ hasText: note });
-    await expectHiddenAfter(review.filter({ hasText: MISSING_GUEST_NAME }), text(fx, guest.displayName));
+    await signIn({ app, screen }, SEED.accounts.jiro.phone);
+    await openProfile({ app }, guest.username);
+    await expectHiddenAfter(text({ screen }, PROFILE_NOT_FOUND_MESSAGE), text({ screen }, guest.displayName));
+    await openReviewsTab({ app }, SEED.accounts.rin.username);
+    const review = reviewCards({ screen }).filter({ hasText: note });
+    await expectHiddenAfter(review.filter({ hasText: MISSING_GUEST_NAME }), text({ screen }, guest.displayName));
 
-    await switchToCreated(fx, guest);
-    await switchUser(fx, SEED.accounts.jiro.phone);
-    await openProfile(fx, guest.username);
-    await expect(text(fx, guest.displayName)).toBeVisible();
+    await switchToCreated({ app, screen }, guest);
+    await switchUser({ app, screen }, SEED.accounts.jiro.phone);
+    await openProfile({ app }, guest.username);
+    await expect(text({ screen }, guest.displayName)).toBeVisible();
   });
 });

@@ -21,16 +21,15 @@ const CONFIRMATION_CODE = '000000';
 const ROLE_LABELS: Record<AccountRole, string> = { cast: 'キャスト', guest: 'ゲスト' };
 const FEATURE_TOUR_WAIT_MS = 2_000;
 
-export async function signIn(fx: SessionFixtures, phone: string, password = SEED_PASSWORD): Promise<void> {
-  await signInPicking(fx, phone, password, () => primaryUsername(phone));
+export async function signIn({ app, screen }: SessionFixtures, phone: string, password = SEED_PASSWORD): Promise<void> {
+  await signInPicking({ app, screen }, phone, password, () => primaryUsername(phone));
 }
 
-export async function signInToProfile(fx: SessionFixtures, account: SeedAccount): Promise<void> {
-  await signInPicking(fx, account.phone, SEED_PASSWORD, () => account.username);
+export async function signInToProfile({ app, screen }: SessionFixtures, account: SeedAccount): Promise<void> {
+  await signInPicking({ app, screen }, account.phone, SEED_PASSWORD, () => account.username);
 }
 
-async function signInPicking(fx: SessionFixtures, phone: string, password: string, pickUsername: () => string): Promise<void> {
-  const { app, screen } = fx;
+async function signInPicking({ app, screen }: SessionFixtures, phone: string, password: string, pickUsername: () => string): Promise<void> {
   await app.open('/login');
   await screen.getByLabel('電話番号').fill(phone);
   await screen.getByLabel('パスワード').fill(password);
@@ -45,17 +44,16 @@ async function signInPicking(fx: SessionFixtures, phone: string, password: strin
   await enterHome(screen);
 }
 
-export async function switchUser(fx: SessionFixtures, phone: string, password = SEED_PASSWORD): Promise<void> {
-  await fx.app.clearState();
-  await signIn(fx, phone, password);
+export async function switchUser({ app, screen }: SessionFixtures, phone: string, password = SEED_PASSWORD): Promise<void> {
+  await app.clearState();
+  await signIn({ app, screen }, phone, password);
 }
 
-export async function switchToCreated(fx: SessionFixtures, account: SeedAccount): Promise<void> {
-  await switchUser(fx, account.phone, NEW_ACCOUNT_PASSWORD);
+export async function switchToCreated({ app, screen }: SessionFixtures, account: SeedAccount): Promise<void> {
+  await switchUser({ app, screen }, account.phone, NEW_ACCOUNT_PASSWORD);
 }
 
-export async function createAccount(fx: SessionFixtures, role: AccountRole): Promise<SeedAccount> {
-  const { app, screen } = fx;
+export async function createAccount({ app, screen }: SessionFixtures, role: AccountRole): Promise<SeedAccount> {
   const account = newAccount();
 
   await app.open('/signup');
