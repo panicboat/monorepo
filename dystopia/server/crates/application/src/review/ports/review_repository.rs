@@ -58,7 +58,7 @@ pub struct ReviewCounts {
 
 #[async_trait]
 pub trait ReviewRepository: Send + Sync {
-    async fn create(&self, review: &Review) -> Result<(), PortError>;
+    async fn create(&self, review: &Review) -> Result<Review, PortError>;
     async fn find(&self, id: ReviewId) -> Result<Option<Review>, PortError>;
     async fn update(&self, key: ReviewKey, change: Change<'_>) -> Result<Updated, UpdateError>;
     async fn list(

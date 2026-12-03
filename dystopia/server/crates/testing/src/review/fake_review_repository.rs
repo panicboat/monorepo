@@ -8,6 +8,7 @@ use application::review::ports::{
 };
 use application::shared::{Cursor, Listed, PortError};
 use async_trait::async_trait;
+use chrono::{DateTime, SubsecRound, Utc};
 use domain::identity::values::AccountId;
 use domain::profile::values::ProfileId;
 use domain::review::entities::Review;
@@ -25,8 +26,10 @@ impl FakeReviewRepository {
         FakeReviewRepository::default()
     }
 
-    pub fn insert(&self, review: Review) {
-        self.rows.lock().unwrap().insert(review.id, review);
+    pub fn insert(&self, review: Review) -> Review {
+        let stored = as_stored(review);
+        self.rows.lock().unwrap().insert(stored.id, stored.clone());
+        stored
     }
 
     pub fn stored(&self, id: ReviewId) -> Option<Review> {
@@ -50,6 +53,22 @@ impl FakeReviewRepository {
                 .cloned(),
         }
     }
+}
+
+fn micros(time: DateTime<Utc>) -> DateTime<Utc> {
+    time.trunc_subsecs(6)
+}
+
+// Postgres keeps microseconds, so the fake stores and answers with times cut to microseconds as well.
+fn as_stored(mut review: Review) -> Review {
+    review.last_activity_at = micros(review.last_activity_at);
+    review.created_at = micros(review.created_at);
+    review.updated_at = micros(review.updated_at);
+    for event in &mut review.events {
+        event.created_at = micros(event.created_at);
+        event.updated_at = micros(event.updated_at);
+    }
+    review
 }
 
 fn in_scope(review: &Review, scope: ReviewScope) -> bool {
@@ -78,10 +97,9 @@ fn arrange(rows: &mut [Review], scope: ReviewScope) {
 
 #[async_trait]
 impl ReviewRepository for FakeReviewRepository {
-    async fn create(&self, review: &Review) -> Result<(), PortError> {
+    async fn create(&self, review: &Review) -> Result<Review, PortError> {
         self.fail_if_erroring()?;
-        self.insert(review.clone());
-        Ok(())
+        Ok(self.insert(review.clone()))
     }
 
     async fn find(&self, id: ReviewId) -> Result<Option<Review>, PortError> {
@@ -94,10 +112,7 @@ impl ReviewRepository for FakeReviewRepository {
         let before = self.find_by_key(key).ok_or(UpdateError::NotFound)?;
         let mut after = before.clone();
         match change(&mut after).map_err(UpdateError::Rejected)? {
-            Decision::Save => {
-                self.insert(after.clone());
-                Ok(Updated::Saved(after))
-            }
+            Decision::Save => Ok(Updated::Saved(self.insert(after))),
             Decision::Keep => Ok(Updated::Kept(before)),
             Decision::Delete => {
                 self.rows.lock().unwrap().remove(&before.id);

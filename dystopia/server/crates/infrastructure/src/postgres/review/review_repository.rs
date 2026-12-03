@@ -199,6 +199,25 @@ async fn assemble(
         .collect()
 }
 
+async fn read(connection: &mut PgConnection, id: ReviewId) -> Result<Option<Review>, PortError> {
+    let row: Option<ReviewRow> = sqlx::query_as(FIND)
+        .bind(id.as_uuid())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(PortError::new)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(assemble(connection, vec![row]).await?.pop())
+}
+
+// The database keeps microseconds, so a write answers with the rows as stored rather than the aggregate passed in.
+async fn read_written(connection: &mut PgConnection, id: ReviewId) -> Result<Review, PortError> {
+    read(connection, id)
+        .await?
+        .ok_or_else(|| PortError::new(format!("review {id} is missing after its write")))
+}
+
 async fn lock(connection: &mut PgConnection, key: ReviewKey) -> Result<Option<Review>, PortError> {
     let (sql, id) = match key {
         ReviewKey::Review(id) => (LOCK, id.as_uuid()),
@@ -364,25 +383,19 @@ impl PgReviewRepository {
 
 #[async_trait]
 impl ReviewRepository for PgReviewRepository {
-    async fn create(&self, review: &Review) -> Result<(), PortError> {
+    async fn create(&self, review: &Review) -> Result<Review, PortError> {
         let mut transaction = self.pool.begin().await.map_err(PortError::new)?;
         insert_review(&mut transaction, review)
             .await
             .map_err(PortError::new)?;
-        transaction.commit().await.map_err(PortError::new)
+        let stored = read_written(&mut transaction, review.id).await?;
+        transaction.commit().await.map_err(PortError::new)?;
+        Ok(stored)
     }
 
     async fn find(&self, id: ReviewId) -> Result<Option<Review>, PortError> {
         let mut connection = self.pool.acquire().await.map_err(PortError::new)?;
-        let row: Option<ReviewRow> = sqlx::query_as(FIND)
-            .bind(id.as_uuid())
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(PortError::new)?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        Ok(assemble(&mut connection, vec![row]).await?.pop())
+        read(&mut connection, id).await
     }
 
     async fn update(&self, key: ReviewKey, change: Change<'_>) -> Result<Updated, UpdateError> {
@@ -412,8 +425,11 @@ impl ReviewRepository for PgReviewRepository {
                 save_changes(&mut transaction, &before, &after)
                     .await
                     .map_err(port)?;
+                let stored = read_written(&mut transaction, after.id)
+                    .await
+                    .map_err(UpdateError::Port)?;
                 transaction.commit().await.map_err(port)?;
-                Ok(Updated::Saved(after))
+                Ok(Updated::Saved(stored))
             }
             Decision::Delete => {
                 sqlx::query(DELETE_REVIEW)

@@ -100,6 +100,68 @@ async fn create_then_find_round_trips_events_and_media() {
 }
 
 #[tokio::test]
+async fn create_returns_stored_microsecond_timestamps() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let repository = PgReviewRepository::new(pool.clone());
+    let mut written = review(
+        profile(),
+        day("2026-11-20"),
+        at("2026-11-21T01:02:03.123456789Z"),
+    );
+    written.add_event(
+        event_id(),
+        input(day("2026-11-21"), media(1)),
+        at("2026-11-22T00:00:00.000000999Z"),
+    );
+    cleanup.track_review(written.id.as_uuid());
+
+    let stored = repository.create(&written).await.unwrap();
+
+    assert_eq!(stored.created_at, at("2026-11-21T01:02:03.123456Z"));
+    assert_eq!(
+        stored.events[0].created_at,
+        at("2026-11-21T01:02:03.123456Z")
+    );
+    assert_eq!(stored.events[1].updated_at, at("2026-11-22T00:00:00Z"));
+    assert_eq!(stored.updated_at, at("2026-11-22T00:00:00Z"));
+    assert_eq!(repository.find(written.id).await.unwrap(), Some(stored));
+}
+
+#[tokio::test]
+async fn saved_returns_stored_microsecond_timestamps() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let repository = PgReviewRepository::new(pool.clone());
+    let created = review(profile(), day("2026-11-20"), at("2026-11-21T00:00:00Z"));
+    store(&cleanup, &repository, &created).await;
+    let added = event_id();
+
+    let updated = repository
+        .update(ReviewKey::Review(created.id), &mut |review: &mut Review| {
+            review.add_event(
+                added,
+                input(day("2026-11-22"), media(1)),
+                at("2026-11-23T04:05:06.654321987Z"),
+            );
+            Ok(Decision::Save)
+        })
+        .await
+        .unwrap();
+
+    let stored = saved(updated);
+    assert_eq!(stored.last_activity_at, at("2026-11-23T04:05:06.654321Z"));
+    assert_eq!(stored.updated_at, at("2026-11-23T04:05:06.654321Z"));
+    let event = stored
+        .events
+        .iter()
+        .find(|event| event.id == added)
+        .unwrap();
+    assert_eq!(event.created_at, at("2026-11-23T04:05:06.654321Z"));
+    assert_eq!(repository.find(created.id).await.unwrap(), Some(stored));
+}
+
+#[tokio::test]
 async fn update_by_event_key_locks_parent_and_applies_change() {
     let pool = pool().await;
     let cleanup = Cleanup::new();
