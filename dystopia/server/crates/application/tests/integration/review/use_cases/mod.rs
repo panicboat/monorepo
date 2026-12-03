@@ -1,3 +1,9 @@
+mod add_review_event;
 mod authorize_guest;
+mod create_review;
+mod delete_review;
+mod delete_review_event;
 mod filter_visible_reviews;
 mod present_reviews;
+mod update_review_event;
+mod update_review_rating;

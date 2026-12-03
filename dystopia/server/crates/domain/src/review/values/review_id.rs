@@ -12,6 +12,10 @@ impl ReviewId {
         ReviewId(id)
     }
 
+    pub fn generate() -> ReviewId {
+        ReviewId(Uuid::now_v7())
+    }
+
     pub fn as_uuid(&self) -> Uuid {
         self.0
     }

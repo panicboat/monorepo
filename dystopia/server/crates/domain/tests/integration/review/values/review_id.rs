@@ -23,3 +23,12 @@ fn displays_as_the_lowercase_hyphenated_text() {
     assert_eq!(id.to_string(), ID);
     assert_eq!(id.as_uuid(), Uuid::parse_str(ID).unwrap());
 }
+
+#[test]
+fn generates_distinct_version_7_ids() {
+    let first = ReviewId::generate();
+    let second = ReviewId::generate();
+
+    assert_ne!(first, second);
+    assert_eq!(first.as_uuid().get_version_num(), 7);
+}

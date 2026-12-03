@@ -1,13 +1,16 @@
 use std::sync::Arc;
 
 use application::identity::use_cases::GetAccountRole;
-use application::media::use_cases::GetMediaFiles;
+use application::media::use_cases::{DiscardDetachedMedia, GetMediaFiles, SelectOwnedMediaIds};
 use application::profile::ports::ProfileRecord;
 use application::profile::use_cases::{
-    ListLockedProfileIds, ListVisibleProfileIds, SummarizeProfiles,
+    ActingProfile, GetVisibleRole, ListLockedProfileIds, ListVisibleProfileIds, SameAccount,
+    SummarizeProfiles,
 };
 use application::review::use_cases::{
-    AuthorizeGuest, FilterVisibleReviews, PresentReviews, Viewer,
+    AddReviewEvent, AuthorizeGuest, CreateReview, DeleteReview, DeleteReviewEvent,
+    FilterVisibleReviews, PresentReviews, ReviewView, UpdateReviewEvent, UpdateReviewRating,
+    Viewer,
 };
 use application::shared::{Cursor, Listed};
 use application::social::use_cases::{
@@ -15,13 +18,15 @@ use application::social::use_cases::{
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use domain::identity::values::{AccountId, Role};
+use domain::media::entities::Media;
 use domain::media::values::{MediaId, MediaKind};
 use domain::profile::values::ProfileId;
 use domain::review::entities::{Review, ReviewEvent};
-use domain::review::values::{EventId, EventMedia, ReviewId, Stage};
+use domain::review::values::{EventId, EventMedia, RawEventInput, RawEventMedia, ReviewId, Stage};
 use testing::identity::FakeAccountRepository;
-use testing::media::{FakeMediaRepository, FakeMediaStorage};
+use testing::media::{FakeMediaRepository, FakeMediaStorage, FakeMediaUsage};
 use testing::profile::FakeProfileRepository;
+use testing::review::FakeReviewRepository;
 use testing::shared::FixedClock;
 use testing::social::{FakeBlockRepository, FakeFollowRepository};
 use uuid::Uuid;
@@ -92,6 +97,14 @@ impl Actor {
         profile(self.profile)
     }
 
+    pub fn acting(&self) -> ActingProfile {
+        ActingProfile {
+            account: self.account_id(),
+            account_text: self.account.to_string(),
+            profile: self.profile_id(),
+        }
+    }
+
     pub fn viewer(&self) -> Viewer {
         Viewer {
             account: self.account_id(),
@@ -108,7 +121,7 @@ impl Actor {
     }
 }
 
-fn clock_time() -> DateTime<Utc> {
+pub fn clock_time() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 1, 9, 30, 15).unwrap()
 }
 
@@ -119,6 +132,9 @@ pub struct Fixture {
     pub media: Arc<FakeMediaRepository>,
     pub storage: Arc<FakeMediaStorage>,
     pub accounts: Arc<FakeAccountRepository>,
+    pub reviews: Arc<FakeReviewRepository>,
+    pub usage: Arc<FakeMediaUsage>,
+    pub now: DateTime<Utc>,
 }
 
 impl Fixture {
@@ -130,6 +146,9 @@ impl Fixture {
             media: Arc::new(FakeMediaRepository::new()),
             storage: Arc::new(FakeMediaStorage::new()),
             accounts: Arc::new(FakeAccountRepository::new()),
+            reviews: Arc::new(FakeReviewRepository::new()),
+            usage: Arc::new(FakeMediaUsage::new()),
+            now: clock_time(),
         };
         for actor in ACTORS {
             fx.profiles.add(actor.account_id(), actor.record());
@@ -159,6 +178,89 @@ impl Fixture {
 
     pub fn store_media(&self, id: MediaId) {
         self.media.insert(stored_media(id));
+    }
+
+    pub fn upload_media(&self, uploader: Actor, id: MediaId) {
+        self.media.insert(Media {
+            uploader: Some(uploader.profile_id()),
+            ..stored_media(id)
+        });
+    }
+
+    pub fn media_exists(&self, id: MediaId) -> bool {
+        self.media.stored(id).is_some()
+    }
+
+    pub fn create_review(&self) -> CreateReview {
+        CreateReview::new(
+            Arc::new(self.authorize_guest()),
+            Arc::new(GetVisibleRole::new(self.profiles.clone())),
+            Arc::new(SameAccount::new(self.profiles.clone())),
+            Arc::new(self.select_owned_media_ids()),
+            self.reviews.clone(),
+            Arc::new(self.present_reviews()),
+            self.clock(),
+        )
+    }
+
+    pub fn update_review_rating(&self) -> UpdateReviewRating {
+        UpdateReviewRating::new(
+            Arc::new(self.authorize_guest()),
+            self.reviews.clone(),
+            Arc::new(self.present_reviews()),
+            self.clock(),
+        )
+    }
+
+    pub fn delete_review(&self) -> DeleteReview {
+        DeleteReview::new(
+            Arc::new(self.authorize_guest()),
+            self.reviews.clone(),
+            Arc::new(self.discard_detached_media()),
+        )
+    }
+
+    pub fn add_review_event(&self) -> AddReviewEvent {
+        AddReviewEvent::new(
+            Arc::new(self.authorize_guest()),
+            Arc::new(self.select_owned_media_ids()),
+            self.reviews.clone(),
+            Arc::new(self.present_reviews()),
+            self.clock(),
+        )
+    }
+
+    pub fn update_review_event(&self) -> UpdateReviewEvent {
+        UpdateReviewEvent::new(
+            Arc::new(self.authorize_guest()),
+            Arc::new(self.select_owned_media_ids()),
+            self.reviews.clone(),
+            Arc::new(self.discard_detached_media()),
+            Arc::new(self.present_reviews()),
+            self.clock(),
+        )
+    }
+
+    pub fn delete_review_event(&self) -> DeleteReviewEvent {
+        DeleteReviewEvent::new(
+            Arc::new(self.authorize_guest()),
+            self.reviews.clone(),
+            Arc::new(self.discard_detached_media()),
+            Arc::new(self.present_reviews()),
+            self.clock(),
+        )
+    }
+
+    fn clock(&self) -> Arc<FixedClock> {
+        Arc::new(FixedClock::new(self.now))
+    }
+
+    fn select_owned_media_ids(&self) -> SelectOwnedMediaIds {
+        SelectOwnedMediaIds::new(self.media.clone())
+    }
+
+    fn discard_detached_media(&self) -> DiscardDetachedMedia {
+        DiscardDetachedMedia::new(self.media.clone(), self.storage.clone(), self.usage.clone())
     }
 
     pub fn authorize_guest(&self) -> AuthorizeGuest {
@@ -261,4 +363,55 @@ pub fn listed(review: Review) -> Listed<Review> {
         cursor: Cursor::new(format!("cursor-{}", review.id)),
         item: review,
     }
+}
+
+pub fn reservation_event() -> RawEventInput {
+    RawEventInput {
+        stage: Some(Stage::Reservation),
+        outcome: "booked".to_string(),
+        tags: vec!["quick_reply".to_string()],
+        note: String::new(),
+        occurred_on: "2026-10-01".to_string(),
+        media: Vec::new(),
+    }
+}
+
+pub fn service_event() -> RawEventInput {
+    RawEventInput {
+        stage: Some(Stage::Service),
+        outcome: "satisfied".to_string(),
+        tags: Vec::new(),
+        note: String::new(),
+        occurred_on: "2026-10-01".to_string(),
+        media: Vec::new(),
+    }
+}
+
+pub fn attaching(event: RawEventInput, media: &[(MediaId, &str)]) -> RawEventInput {
+    RawEventInput {
+        media: media
+            .iter()
+            .map(|(id, kind)| RawEventMedia {
+                media_id: id.to_string(),
+                media_type: kind.to_string(),
+            })
+            .collect(),
+        ..event
+    }
+}
+
+pub fn attached(view: &ReviewView, event: EventId) -> Vec<MediaId> {
+    view.review
+        .events
+        .iter()
+        .filter(|candidate| candidate.id == event)
+        .flat_map(|candidate| candidate.media.iter().map(|item| item.id))
+        .collect()
+}
+
+pub async fn create_by(fx: &Fixture, author: Actor, event: RawEventInput) -> ReviewView {
+    fx.create_review()
+        .call(author.acting(), OPEN_CAST.profile, None, event)
+        .await
+        .unwrap()
 }
