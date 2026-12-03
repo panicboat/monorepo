@@ -9,8 +9,8 @@ use application::profile::use_cases::{
 };
 use application::review::use_cases::{
     AddReviewEvent, AuthorizeGuest, CreateReview, DeleteReview, DeleteReviewEvent,
-    FilterVisibleReviews, PresentReviews, ReviewView, UpdateReviewEvent, UpdateReviewRating,
-    Viewer,
+    FilterVisibleReviews, GetReview, ListMyReviews, ListRecentReviews, ListReviewsByAuthor,
+    ListReviewsByTarget, PresentReviews, ReviewView, UpdateReviewEvent, UpdateReviewRating, Viewer,
 };
 use application::shared::{Cursor, Listed};
 use application::social::use_cases::{
@@ -22,7 +22,9 @@ use domain::media::entities::Media;
 use domain::media::values::{MediaId, MediaKind};
 use domain::profile::values::ProfileId;
 use domain::review::entities::{Review, ReviewEvent};
-use domain::review::values::{EventId, EventMedia, RawEventInput, RawEventMedia, ReviewId, Stage};
+use domain::review::values::{
+    EventId, EventMedia, Rating, RawEventInput, RawEventMedia, ReviewId, Stage,
+};
 use testing::identity::FakeAccountRepository;
 use testing::media::{FakeMediaRepository, FakeMediaStorage, FakeMediaUsage};
 use testing::profile::FakeProfileRepository;
@@ -77,15 +79,22 @@ pub const VIEWER: Actor = Actor {
     cast: false,
     locked: false,
 };
+pub const OTHER_GUEST: Actor = Actor {
+    account: "0190a000-0000-7000-8000-0000000000a6",
+    profile: "0190a000-0000-7000-8000-000000000027",
+    cast: false,
+    locked: false,
+};
 pub const UNKNOWN_ACCOUNT: &str = "0190a000-0000-7000-8000-0000000000a9";
 
-const ACTORS: [Actor; 6] = [
+const ACTORS: [Actor; 7] = [
     LOCKED_CAST,
     OPEN_CAST,
     GUEST,
     LOCKED_GUEST,
     LOCKED_GUEST_ALT,
     VIEWER,
+    OTHER_GUEST,
 ];
 
 impl Actor {
@@ -151,11 +160,35 @@ impl Fixture {
             now: clock_time(),
         };
         for actor in ACTORS {
-            fx.profiles.add(actor.account_id(), actor.record());
-            let role = if actor.cast { Role::Cast } else { Role::Guest };
-            fx.accounts.add(actor.account_id(), role);
+            fx.add(actor);
         }
         fx
+    }
+
+    pub fn add(&self, actor: Actor) {
+        self.profiles.add(actor.account_id(), actor.record());
+        let role = if actor.cast { Role::Cast } else { Role::Guest };
+        self.accounts.add(actor.account_id(), role);
+    }
+
+    pub fn write(
+        &self,
+        number: u128,
+        author: Actor,
+        target: Actor,
+        rating: Option<i32>,
+        seconds_ago: i64,
+    ) -> ReviewId {
+        let at = self.now - Duration::seconds(seconds_ago);
+        self.reviews
+            .insert(Review {
+                rating: rating.map(|value| Rating::new(value).unwrap()),
+                last_activity_at: at,
+                created_at: at,
+                updated_at: at,
+                ..review(number, author, target)
+            })
+            .id
     }
 
     pub fn disable(&self, actor: Actor) {
@@ -251,6 +284,53 @@ impl Fixture {
         )
     }
 
+    pub fn get_review(&self) -> GetReview {
+        GetReview::new(
+            self.reviews.clone(),
+            Arc::new(self.list_visible_profile_ids()),
+            Arc::new(self.filter_visible_reviews()),
+            Arc::new(self.present_reviews()),
+        )
+    }
+
+    pub fn list_reviews_by_target(&self) -> ListReviewsByTarget {
+        ListReviewsByTarget::new(
+            self.reviews.clone(),
+            Arc::new(self.list_visible_profile_ids()),
+            Arc::new(self.filter_visible_reviews()),
+            Arc::new(self.present_reviews()),
+        )
+    }
+
+    pub fn list_reviews_by_author(&self) -> ListReviewsByAuthor {
+        ListReviewsByAuthor::new(
+            self.reviews.clone(),
+            Arc::new(self.list_visible_profile_ids()),
+            Arc::new(self.filter_visible_reviews()),
+            Arc::new(self.present_reviews()),
+        )
+    }
+
+    pub fn list_my_reviews(&self) -> ListMyReviews {
+        ListMyReviews::new(
+            Arc::new(self.authorize_guest()),
+            self.reviews.clone(),
+            Arc::new(self.present_reviews()),
+        )
+    }
+
+    pub fn list_recent_reviews(&self) -> ListRecentReviews {
+        ListRecentReviews::new(
+            self.reviews.clone(),
+            Arc::new(self.filter_visible_reviews()),
+            Arc::new(self.present_reviews()),
+        )
+    }
+
+    fn list_visible_profile_ids(&self) -> ListVisibleProfileIds {
+        ListVisibleProfileIds::new(self.profiles.clone())
+    }
+
     fn clock(&self) -> Arc<FixedClock> {
         Arc::new(FixedClock::new(self.now))
     }
@@ -268,7 +348,7 @@ impl Fixture {
     }
 
     pub fn filter_visible_reviews(&self) -> FilterVisibleReviews {
-        let visible = Arc::new(ListVisibleProfileIds::new(self.profiles.clone()));
+        let visible = Arc::new(self.list_visible_profile_ids());
         let blocked = Arc::new(ListBlockedProfileIds::new(self.blocks.clone()));
         FilterVisibleReviews::new(
             visible.clone(),

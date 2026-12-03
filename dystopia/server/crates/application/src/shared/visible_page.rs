@@ -12,6 +12,16 @@ pub struct Page<T> {
     pub has_more: bool,
 }
 
+impl<T> Page<T> {
+    pub fn empty() -> Page<T> {
+        Page {
+            items: Vec::new(),
+            next_cursor: None,
+            has_more: false,
+        }
+    }
+}
+
 pub fn page_limit(raw: i32) -> u32 {
     match u32::try_from(raw) {
         Ok(0) | Err(_) => DEFAULT_LIMIT,

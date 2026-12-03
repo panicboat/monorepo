@@ -10,7 +10,7 @@ use domain::review::values::EventId;
 
 use crate::media::use_cases::{GetMediaFiles, MediaFile};
 use crate::profile::use_cases::{ProfileSummary, SummarizeProfiles};
-use crate::shared::PortError;
+use crate::shared::{Page, PortError};
 use crate::social::use_cases::ListLockPassableProfileIds;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +67,18 @@ impl PresentReviews {
             .into_iter()
             .map(|review| lookups.view(review, viewer))
             .collect())
+    }
+
+    pub async fn page(
+        &self,
+        page: Page<Review>,
+        viewer: Viewer,
+    ) -> Result<Page<ReviewView>, PortError> {
+        Ok(Page {
+            items: self.call(page.items, viewer).await?,
+            next_cursor: page.next_cursor,
+            has_more: page.has_more,
+        })
     }
 
     pub async fn one(&self, review: Review, viewer: Viewer) -> Result<ReviewView, PortError> {
