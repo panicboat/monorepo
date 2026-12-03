@@ -3,10 +3,9 @@ use std::sync::Arc;
 use domain::review::entities::Review;
 use domain::review::values::{Rating, ReviewId};
 
-use super::review_write::{GUEST_ONLY, REVIEW_NOT_FOUND, WriteError, present, written};
 use crate::profile::use_cases::ActingProfile;
-use crate::review::ports::{Decision, ReviewKey, ReviewRepository};
-use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView};
+use crate::review::ports::{Decision, REVIEW_NOT_FOUND, ReviewKey, ReviewRepository, WriteFailure};
+use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView, Viewer};
 use crate::shared::{Clock, PortError};
 
 #[derive(Debug, thiserror::Error)]
@@ -19,12 +18,12 @@ pub enum UpdateReviewRatingError {
     Port(#[from] PortError),
 }
 
-impl From<WriteError> for UpdateReviewRatingError {
-    fn from(error: WriteError) -> UpdateReviewRatingError {
-        match error {
-            WriteError::Forbidden(message) => UpdateReviewRatingError::Forbidden(message),
-            WriteError::Invalid(message) => UpdateReviewRatingError::Invalid(message),
-            WriteError::Port(error) => UpdateReviewRatingError::Port(error),
+impl From<WriteFailure> for UpdateReviewRatingError {
+    fn from(failure: WriteFailure) -> UpdateReviewRatingError {
+        match failure {
+            WriteFailure::Forbidden(message) => UpdateReviewRatingError::Forbidden(message),
+            WriteFailure::Invalid(message) => UpdateReviewRatingError::Invalid(message),
+            WriteFailure::Port(error) => UpdateReviewRatingError::Port(error),
         }
     }
 }
@@ -58,9 +57,12 @@ impl UpdateReviewRating {
         rating: Option<i32>,
     ) -> Result<ReviewView, UpdateReviewRatingError> {
         if !self.guest.call(acting.account).await? {
-            return Err(UpdateReviewRatingError::Forbidden(GUEST_ONLY));
+            return Err(UpdateReviewRatingError::Forbidden(
+                AuthorizeGuest::GUEST_ONLY,
+            ));
         }
-        let id = ReviewId::parse(review_id).ok_or_else(|| WriteError::invalid(REVIEW_NOT_FOUND))?;
+        let id = ReviewId::parse(review_id)
+            .ok_or_else(|| UpdateReviewRatingError::Invalid(REVIEW_NOT_FOUND.to_string()))?;
         let key = ReviewKey::Review(id);
         let now = self.clock.now();
         let updated = self
@@ -72,7 +74,16 @@ impl UpdateReviewRating {
                 Ok(Decision::Save)
             })
             .await
-            .map_err(|error| WriteError::from_update(error, key))?;
-        Ok(present(&self.present, written(updated), acting.account).await?)
+            .map_err(|error| error.into_failure(key))?;
+        let Some(review) = updated.into_stored() else {
+            return Err(UpdateReviewRatingError::Invalid(
+                key.not_found().to_string(),
+            ));
+        };
+        let viewer = Viewer {
+            account: acting.account,
+            profile: None,
+        };
+        Ok(self.present.one(review, viewer).await?)
     }
 }

@@ -1,4 +1,3 @@
-mod delete_files;
 mod delete_media;
 mod discard_detached_media;
 mod get_media_files;

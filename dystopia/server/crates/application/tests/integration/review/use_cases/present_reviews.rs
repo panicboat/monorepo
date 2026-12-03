@@ -392,3 +392,36 @@ async fn present_returns_nothing_for_no_reviews() {
 
     assert!(views.is_empty());
 }
+
+#[tokio::test]
+async fn present_one_answers_the_view_of_a_page_of_one() {
+    let fx = Fixture::new();
+    fx.store_media(media_id(1));
+
+    for (review, viewer) in [
+        (with_photo(by_locked_guest()), VIEWER.viewer()),
+        (with_photo(by_locked_guest()), OPEN_CAST.viewer()),
+        (review(2, GUEST, OPEN_CAST), GUEST.viewer()),
+    ] {
+        let one = fx
+            .present_reviews()
+            .one(review.clone(), viewer)
+            .await
+            .unwrap();
+
+        assert_eq!(one, present(&fx, review, viewer).await);
+    }
+}
+
+#[tokio::test]
+async fn present_one_fails_with_port_when_a_lookup_fails() {
+    let fx = Fixture::new();
+    fx.profiles.erroring.store(true, Ordering::SeqCst);
+
+    let result = fx
+        .present_reviews()
+        .one(review(1, GUEST, OPEN_CAST), GUEST.viewer())
+        .await;
+
+    assert!(result.is_err());
+}

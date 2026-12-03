@@ -5,7 +5,6 @@ mod delete_review;
 mod delete_review_event;
 mod filter_visible_reviews;
 mod present_reviews;
-mod review_write;
 mod update_review_event;
 mod update_review_rating;
 

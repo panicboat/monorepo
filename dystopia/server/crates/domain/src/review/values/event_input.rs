@@ -41,6 +41,10 @@ pub struct EventInput {
 }
 
 impl EventInput {
+    pub fn media_ids(&self) -> Vec<MediaId> {
+        self.media.iter().map(|item| item.id).collect()
+    }
+
     pub fn new(raw: RawEventInput, today: NaiveDate) -> Result<EventInput, ReviewRejection> {
         let stage = raw.stage.ok_or(ReviewRejection::UnknownStage)?;
         if !stage.outcomes().contains(&raw.outcome.as_str()) {

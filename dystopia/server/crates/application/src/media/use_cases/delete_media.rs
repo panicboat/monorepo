@@ -3,7 +3,6 @@ use std::sync::Arc;
 use domain::media::values::MediaId;
 use domain::profile::values::ProfileId;
 
-use super::delete_files::delete_files;
 use crate::media::ports::{MediaRepository, MediaStorage};
 use crate::shared::PortError;
 
@@ -45,7 +44,7 @@ impl DeleteMedia {
         if !media.uploaded_by(profile) {
             return Err(DeleteMediaError::NotOwned);
         }
-        if !delete_files(self.storage.as_ref(), &media).await? {
+        if !self.storage.delete_all(&media.files()).await? {
             return Err(DeleteMediaError::FileNotDeleted);
         }
         self.repository.delete(id).await?;

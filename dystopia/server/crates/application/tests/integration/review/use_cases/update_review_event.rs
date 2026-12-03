@@ -163,6 +163,26 @@ async fn update_event_reports_an_unknown_event_then_the_author() {
 }
 
 #[tokio::test]
+async fn update_event_checks_the_author_before_media_ownership() {
+    let fx = Fixture::new();
+    let created = create_by(&fx, GUEST, reservation_event()).await;
+    fx.upload_media(LOCKED_GUEST, media_id(1));
+
+    let result = edit(
+        &fx,
+        VIEWER,
+        &created.review.events[0].id.to_string(),
+        attaching(service_event(), &[(media_id(1), "image")]),
+    )
+    .await;
+
+    assert!(matches!(
+        result,
+        Err(UpdateReviewEventError::Forbidden("Not the author"))
+    ));
+}
+
+#[tokio::test]
 async fn update_event_replaces_the_attachments() {
     let fx = Fixture::new();
     fx.upload_media(GUEST, media_id(1));

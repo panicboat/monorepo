@@ -10,6 +10,8 @@ pub struct AuthorizeGuest {
 }
 
 impl AuthorizeGuest {
+    pub const GUEST_ONLY: &'static str = "Guest only";
+
     pub fn new(role: Arc<GetAccountRole>) -> AuthorizeGuest {
         AuthorizeGuest { role }
     }

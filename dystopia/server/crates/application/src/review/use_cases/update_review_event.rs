@@ -3,14 +3,12 @@ use std::sync::Arc;
 use domain::review::entities::Review;
 use domain::review::policies::attachment;
 use domain::review::values::{EventId, EventInput, RawEventInput};
+use domain::shared::japan_date;
 
-use super::review_write::{
-    EVENT_NOT_FOUND, GUEST_ONLY, WriteError, media_ids, present, today_in_japan, written,
-};
 use crate::media::use_cases::{DiscardDetachedMedia, SelectOwnedMediaIds};
 use crate::profile::use_cases::ActingProfile;
-use crate::review::ports::{Decision, ReviewKey, ReviewRepository};
-use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView};
+use crate::review::ports::{Decision, EVENT_NOT_FOUND, ReviewKey, ReviewRepository, WriteFailure};
+use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView, Viewer};
 use crate::shared::{Clock, PortError};
 
 #[derive(Debug, thiserror::Error)]
@@ -23,12 +21,12 @@ pub enum UpdateReviewEventError {
     Port(#[from] PortError),
 }
 
-impl From<WriteError> for UpdateReviewEventError {
-    fn from(error: WriteError) -> UpdateReviewEventError {
-        match error {
-            WriteError::Forbidden(message) => UpdateReviewEventError::Forbidden(message),
-            WriteError::Invalid(message) => UpdateReviewEventError::Invalid(message),
-            WriteError::Port(error) => UpdateReviewEventError::Port(error),
+impl From<WriteFailure> for UpdateReviewEventError {
+    fn from(failure: WriteFailure) -> UpdateReviewEventError {
+        match failure {
+            WriteFailure::Forbidden(message) => UpdateReviewEventError::Forbidden(message),
+            WriteFailure::Invalid(message) => UpdateReviewEventError::Invalid(message),
+            WriteFailure::Port(error) => UpdateReviewEventError::Port(error),
         }
     }
 }
@@ -68,12 +66,15 @@ impl UpdateReviewEvent {
         event: RawEventInput,
     ) -> Result<ReviewView, UpdateReviewEventError> {
         if !self.guest.call(acting.account).await? {
-            return Err(UpdateReviewEventError::Forbidden(GUEST_ONLY));
+            return Err(UpdateReviewEventError::Forbidden(
+                AuthorizeGuest::GUEST_ONLY,
+            ));
         }
         let now = self.clock.now();
-        let input = EventInput::new(event, today_in_japan(now)).map_err(WriteError::from)?;
-        let id = EventId::parse(event_id).ok_or_else(|| WriteError::invalid(EVENT_NOT_FOUND))?;
-        let requested = media_ids(&input);
+        let input = EventInput::new(event, japan_date(now)).map_err(WriteFailure::from)?;
+        let id = EventId::parse(event_id)
+            .ok_or_else(|| UpdateReviewEventError::Invalid(EVENT_NOT_FOUND.to_string()))?;
+        let requested = input.media_ids();
         let owned = self.owned_media.call(acting.profile, &requested).await?;
         let key = ReviewKey::Event(id);
         let mut detached = Vec::new();
@@ -93,8 +94,15 @@ impl UpdateReviewEvent {
                 Ok(Decision::Save)
             })
             .await
-            .map_err(|error| WriteError::from_update(error, key))?;
+            .map_err(|error| error.into_failure(key))?;
         self.discard.call(&detached).await?;
-        Ok(present(&self.present, written(updated), acting.account).await?)
+        let Some(review) = updated.into_stored() else {
+            return Err(UpdateReviewEventError::Invalid(key.not_found().to_string()));
+        };
+        let viewer = Viewer {
+            account: acting.account,
+            profile: None,
+        };
+        Ok(self.present.one(review, viewer).await?)
     }
 }

@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use domain::media::values::MediaId;
 
-use super::delete_files::delete_files;
 use crate::media::ports::{MediaRepository, MediaStorage, MediaUsage};
 use crate::shared::PortError;
 
@@ -39,7 +38,7 @@ impl DiscardDetachedMedia {
         }
         for media in self.repository.find_many(&detached).await? {
             // The row outlives a refused delete, so a later purge of the uploading profile still finds the file.
-            if delete_files(self.storage.as_ref(), &media).await? {
+            if self.storage.delete_all(&media.files()).await? {
                 self.repository.delete(media.id).await?;
             }
         }

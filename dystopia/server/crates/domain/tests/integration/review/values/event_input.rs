@@ -253,6 +253,20 @@ fn keeps_the_media_id_and_kind_in_order() {
 }
 
 #[test]
+fn lists_the_media_ids_in_order() {
+    let video = media_of("video");
+    let image = media_of("image");
+    let expected = vec![
+        MediaId::parse(&video.media_id).unwrap(),
+        MediaId::parse(&image.media_id).unwrap(),
+    ];
+
+    let input = EventInput::new(with_media(vec![video, image]), today()).unwrap();
+
+    assert_eq!(input.media_ids(), expected);
+}
+
+#[test]
 fn checks_run_in_ruby_order() {
     // Unknown outcome and a future date: the outcome is reported first.
     assert_eq!(

@@ -62,6 +62,19 @@ impl PresentReviews {
         reviews: Vec<Review>,
         viewer: Viewer,
     ) -> Result<Vec<ReviewView>, PortError> {
+        let lookups = self.look_up(&reviews, viewer).await?;
+        Ok(reviews
+            .into_iter()
+            .map(|review| lookups.view(review, viewer))
+            .collect())
+    }
+
+    pub async fn one(&self, review: Review, viewer: Viewer) -> Result<ReviewView, PortError> {
+        let lookups = self.look_up(std::slice::from_ref(&review), viewer).await?;
+        Ok(lookups.view(review, viewer))
+    }
+
+    async fn look_up(&self, reviews: &[Review], viewer: Viewer) -> Result<Lookups, PortError> {
         let parties: Vec<ProfileId> = reviews
             .iter()
             .flat_map(|review| [review.author_profile, review.target_profile])
@@ -77,22 +90,30 @@ impl PresentReviews {
             .map(|review| review.author_profile)
             .collect();
         let passable = self.passable.call(viewer.profile, &locked).await?;
-        let disclosures: Vec<Disclosure> = reviews
-            .iter()
-            .map(|review| decide(review, viewer, &summaries, &passable))
-            .collect();
         let shown_media: Vec<MediaId> = reviews
             .iter()
-            .zip(&disclosures)
-            .filter(|(_, disclosure)| disclosure.media_shown)
-            .flat_map(|(review, _)| review.media_ids())
+            .filter(|review| decide(review, viewer, &summaries, &passable).media_shown)
+            .flat_map(|review| review.media_ids())
             .collect();
         let files = self.media_files.call(&shown_media).await?;
-        Ok(reviews
-            .into_iter()
-            .zip(disclosures)
-            .map(|(review, disclosure)| view(review, disclosure, viewer, &summaries, &files))
-            .collect())
+        Ok(Lookups {
+            summaries,
+            passable,
+            files,
+        })
+    }
+}
+
+struct Lookups {
+    summaries: HashMap<ProfileId, ProfileSummary>,
+    passable: HashSet<ProfileId>,
+    files: HashMap<MediaId, MediaFile>,
+}
+
+impl Lookups {
+    fn view(&self, review: Review, viewer: Viewer) -> ReviewView {
+        let disclosure = decide(&review, viewer, &self.summaries, &self.passable);
+        view(review, disclosure, viewer, &self.summaries, &self.files)
     }
 }
 

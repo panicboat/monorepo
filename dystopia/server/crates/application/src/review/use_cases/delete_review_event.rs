@@ -3,11 +3,10 @@ use std::sync::Arc;
 use domain::review::entities::{Removal, Review};
 use domain::review::values::EventId;
 
-use super::review_write::{EVENT_NOT_FOUND, GUEST_ONLY, WriteError, present};
 use crate::media::use_cases::DiscardDetachedMedia;
 use crate::profile::use_cases::ActingProfile;
-use crate::review::ports::{Decision, ReviewKey, ReviewRepository, Updated};
-use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView};
+use crate::review::ports::{Decision, EVENT_NOT_FOUND, ReviewKey, ReviewRepository, WriteFailure};
+use crate::review::use_cases::{AuthorizeGuest, PresentReviews, ReviewView, Viewer};
 use crate::shared::{Clock, PortError};
 
 #[derive(Debug, thiserror::Error)]
@@ -20,12 +19,12 @@ pub enum DeleteReviewEventError {
     Port(#[from] PortError),
 }
 
-impl From<WriteError> for DeleteReviewEventError {
-    fn from(error: WriteError) -> DeleteReviewEventError {
-        match error {
-            WriteError::Forbidden(message) => DeleteReviewEventError::Forbidden(message),
-            WriteError::Invalid(message) => DeleteReviewEventError::Invalid(message),
-            WriteError::Port(error) => DeleteReviewEventError::Port(error),
+impl From<WriteFailure> for DeleteReviewEventError {
+    fn from(failure: WriteFailure) -> DeleteReviewEventError {
+        match failure {
+            WriteFailure::Forbidden(message) => DeleteReviewEventError::Forbidden(message),
+            WriteFailure::Invalid(message) => DeleteReviewEventError::Invalid(message),
+            WriteFailure::Port(error) => DeleteReviewEventError::Port(error),
         }
     }
 }
@@ -61,9 +60,12 @@ impl DeleteReviewEvent {
         event_id: &str,
     ) -> Result<Option<ReviewView>, DeleteReviewEventError> {
         if !self.guest.call(acting.account).await? {
-            return Err(DeleteReviewEventError::Forbidden(GUEST_ONLY));
+            return Err(DeleteReviewEventError::Forbidden(
+                AuthorizeGuest::GUEST_ONLY,
+            ));
         }
-        let id = EventId::parse(event_id).ok_or_else(|| WriteError::invalid(EVENT_NOT_FOUND))?;
+        let id = EventId::parse(event_id)
+            .ok_or_else(|| DeleteReviewEventError::Invalid(EVENT_NOT_FOUND.to_string()))?;
         let key = ReviewKey::Event(id);
         let now = self.clock.now();
         let mut detached = Vec::new();
@@ -83,13 +85,15 @@ impl DeleteReviewEvent {
                 })
             })
             .await
-            .map_err(|error| WriteError::from_update(error, key))?;
+            .map_err(|error| error.into_failure(key))?;
         self.discard.call(&detached).await?;
-        match updated {
-            Updated::Saved(review) | Updated::Kept(review) => {
-                Ok(Some(present(&self.present, review, acting.account).await?))
-            }
-            Updated::Deleted(_) => Ok(None),
-        }
+        let Some(review) = updated.into_stored() else {
+            return Ok(None);
+        };
+        let viewer = Viewer {
+            account: acting.account,
+            profile: None,
+        };
+        Ok(Some(self.present.one(review, viewer).await?))
     }
 }
