@@ -7,7 +7,8 @@ use domain::identity::values::AccountId;
 use domain::media::entities::Media;
 use domain::media::values::{MediaId, MediaKey, MediaKind};
 use domain::profile::values::ProfileId;
-use testing::{FakeMediaRepository, FakeMediaStorage, FixedClock};
+use testing::media::{FakeMediaRepository, FakeMediaStorage};
+use testing::shared::FixedClock;
 
 pub const PROFILE: &str = "0190a000-0000-7000-8000-000000000001";
 pub const OTHER_PROFILE: &str = "0190a000-0000-7000-8000-000000000002";

@@ -5,7 +5,7 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 
 use presentation::grpc::stub::media::v1 as pb;
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
-use testing::postgres::{Cleanup, database_url, pool};
+use testing::shared::postgres::{Cleanup, database_url, pool};
 use tonic::{Code, Request};
 use uuid::Uuid;
 

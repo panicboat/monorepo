@@ -7,7 +7,7 @@ use domain::media::values::{MediaId, MediaKey, MediaKind};
 use domain::profile::values::ProfileId;
 use infrastructure::postgres::media::PgMediaRepository;
 use sqlx::PgPool;
-use testing::postgres::{Cleanup, pool};
+use testing::shared::postgres::{Cleanup, pool};
 use uuid::Uuid;
 
 async fn count(pool: &PgPool, sql: &'static str, id: Uuid) -> i64 {

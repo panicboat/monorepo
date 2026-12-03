@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use domain::identity::values::AccountId;
 use domain::profile::values::ProfileId;
-use testing::FakeCallerProfiles;
+use testing::profile::FakeCallerProfiles;
 use tonic::codegen::http::{HeaderMap, HeaderValue};
 
 use super::*;

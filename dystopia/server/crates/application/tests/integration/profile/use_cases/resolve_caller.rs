@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use application::profile::use_cases::{Caller, CallerError, ResolveCaller};
 use domain::identity::values::AccountId;
 use domain::profile::values::ProfileId;
-use testing::FakeCallerProfiles;
+use testing::profile::FakeCallerProfiles;
 
 const ACCOUNT: &str = "0190a000-0000-7000-8000-0000000000c1";
 const OTHER_ACCOUNT: &str = "0190a000-0000-7000-8000-0000000000c2";

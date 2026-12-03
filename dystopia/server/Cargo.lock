@@ -968,6 +968,7 @@ dependencies = [
  "domain",
  "infrastructure",
  "presentation",
+ "regex",
  "serde_json",
  "sqlx",
  "testing",

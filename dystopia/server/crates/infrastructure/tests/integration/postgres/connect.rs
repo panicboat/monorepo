@@ -1,5 +1,5 @@
 use infrastructure::postgres::connect;
-use testing::postgres::database_url;
+use testing::shared::postgres::database_url;
 
 #[tokio::test]
 async fn connects_with_at_most_two_connections() {

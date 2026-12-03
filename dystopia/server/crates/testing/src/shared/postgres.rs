@@ -127,9 +127,9 @@ impl Drop for Cleanup {
             Ok(Ok(())) => {}
             // SILENT: a panic in Drop while unwinding aborts the process, so a failed cleanup is only logged.
             Ok(Err(error)) => {
-                eprintln!("[testing::postgres::Cleanup] Failed to remove rows: {error}")
+                eprintln!("[testing::shared::postgres::Cleanup] Failed to remove rows: {error}")
             }
-            Err(_) => eprintln!("[testing::postgres::Cleanup] The cleanup thread panicked"),
+            Err(_) => eprintln!("[testing::shared::postgres::Cleanup] The cleanup thread panicked"),
         }
     }
 }

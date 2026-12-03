@@ -11,8 +11,8 @@ use presentation::grpc::stub::media::v1 as pb;
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
 use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::PgPool;
-use testing::FakeMediaStorage;
-use testing::postgres::{Cleanup, pool};
+use testing::media::FakeMediaStorage;
+use testing::shared::postgres::{Cleanup, pool};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
 
