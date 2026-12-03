@@ -3,6 +3,7 @@ use std::sync::Arc;
 use domain::media::values::MediaId;
 use domain::profile::values::ProfileId;
 
+use super::delete_files::delete_files;
 use crate::media::ports::{MediaRepository, MediaStorage};
 use crate::shared::PortError;
 
@@ -44,12 +45,7 @@ impl DeleteMedia {
         if !media.uploaded_by(profile) {
             return Err(DeleteMediaError::NotOwned);
         }
-        // A refused delete does not short-circuit: every key is tried, so it does not strand the other file.
-        let mut all_deleted = true;
-        for key in media.files() {
-            all_deleted &= self.storage.delete(key).await?;
-        }
-        if !all_deleted {
+        if !delete_files(self.storage.as_ref(), &media).await? {
             return Err(DeleteMediaError::FileNotDeleted);
         }
         self.repository.delete(id).await?;

@@ -44,6 +44,8 @@ async fn insert_profile_row(pool: &PgPool, account_id: Uuid, profile_id: Uuid) {
 pub struct Cleanup {
     media_ids: Mutex<Vec<Uuid>>,
     account_ids: Mutex<Vec<Uuid>>,
+    post_ids: Mutex<Vec<Uuid>>,
+    review_ids: Mutex<Vec<Uuid>>,
 }
 
 impl Cleanup {
@@ -59,6 +61,16 @@ impl Cleanup {
         self.account_ids.lock().unwrap().push(id);
     }
 
+    // Deleting a post cascades to its comments and their media rows.
+    pub fn track_post(&self, id: Uuid) {
+        self.post_ids.lock().unwrap().push(id);
+    }
+
+    // Deleting a review cascades to its events and their media rows.
+    pub fn track_review(&self, id: Uuid) {
+        self.review_ids.lock().unwrap().push(id);
+    }
+
     pub async fn create_profile(&self, pool: &PgPool) -> (Uuid, Uuid) {
         let account_id = Uuid::now_v7();
         self.track_account(account_id);
@@ -71,6 +83,112 @@ impl Cleanup {
         insert_profile_row(pool, account_id, profile_id).await;
         profile_id
     }
+
+    pub async fn attach_media_to_post(&self, pool: &PgPool, media_id: Uuid) {
+        let post_id = Uuid::now_v7();
+        self.track_post(post_id);
+        insert_post(pool, post_id).await;
+        sqlx::query(
+            "INSERT INTO post.post_media (id, post_id, media_type, media_id) \
+             VALUES ($1, $2, 'image', $3)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(post_id)
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .expect("a post media row is inserted");
+    }
+
+    pub async fn attach_media_to_comment(&self, pool: &PgPool, media_id: Uuid) {
+        let post_id = Uuid::now_v7();
+        let comment_id = Uuid::now_v7();
+        self.track_post(post_id);
+        insert_post(pool, post_id).await;
+        sqlx::query(
+            "INSERT INTO post.comments (id, post_id, author_profile_id, content) \
+             VALUES ($1, $2, $3, 'comment')",
+        )
+        .bind(comment_id)
+        .bind(post_id)
+        .bind(Uuid::now_v7())
+        .execute(pool)
+        .await
+        .expect("a comment is inserted");
+        sqlx::query(
+            "INSERT INTO post.comment_media (id, comment_id, media_type, media_id) \
+             VALUES ($1, $2, 'image', $3)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(comment_id)
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .expect("a comment media row is inserted");
+    }
+
+    pub async fn attach_media_to_review_event(&self, pool: &PgPool, media_id: Uuid) {
+        let review_id = Uuid::now_v7();
+        let event_id = Uuid::now_v7();
+        self.track_review(review_id);
+        sqlx::query(
+            "INSERT INTO review.reviews \
+             (id, author_account_id, author_profile_id, target_profile_id, last_occurred_on) \
+             VALUES ($1, $2, $3, $4, CURRENT_DATE)",
+        )
+        .bind(review_id)
+        .bind(Uuid::now_v7())
+        .bind(Uuid::now_v7())
+        .bind(Uuid::now_v7())
+        .execute(pool)
+        .await
+        .expect("a review is inserted");
+        sqlx::query(
+            "INSERT INTO review.events (id, review_id, stage, outcome, occurred_on) \
+             VALUES ($1, $2, 'service', 'satisfied', CURRENT_DATE)",
+        )
+        .bind(event_id)
+        .bind(review_id)
+        .execute(pool)
+        .await
+        .expect("a review event is inserted");
+        sqlx::query(
+            "INSERT INTO review.event_media (id, event_id, media_id, media_type) \
+             VALUES ($1, $2, $3, 'image')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(event_id)
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .expect("a review event media row is inserted");
+    }
+}
+
+async fn insert_post(pool: &PgPool, post_id: Uuid) {
+    sqlx::query("INSERT INTO post.posts (id, content, author_profile_id) VALUES ($1, 'post', $2)")
+        .bind(post_id)
+        .bind(Uuid::now_v7())
+        .execute(pool)
+        .await
+        .expect("a post is inserted");
+}
+
+pub async fn use_profile_media(
+    pool: &PgPool,
+    profile_id: Uuid,
+    avatar_media_id: Option<Uuid>,
+    cover_media_id: Option<Uuid>,
+) {
+    sqlx::query(
+        "UPDATE profile.profiles SET avatar_media_id = $2, cover_media_id = $3 WHERE id = $1",
+    )
+    .bind(profile_id)
+    .bind(avatar_media_id)
+    .bind(cover_media_id)
+    .execute(pool)
+    .await
+    .expect("profile media is set");
 }
 
 pub async fn disable_profile(pool: &PgPool, profile_id: Uuid) {
@@ -89,8 +207,29 @@ pub async fn deactivate_account(pool: &PgPool, account_id: Uuid) {
         .expect("an account is deactivated");
 }
 
-async fn remove_rows(media_ids: Vec<Uuid>, account_ids: Vec<Uuid>) -> sqlx::Result<()> {
+struct TrackedRows {
+    media_ids: Vec<Uuid>,
+    account_ids: Vec<Uuid>,
+    post_ids: Vec<Uuid>,
+    review_ids: Vec<Uuid>,
+}
+
+async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
+    let TrackedRows {
+        media_ids,
+        account_ids,
+        post_ids,
+        review_ids,
+    } = rows;
     let mut connection = PgConnection::connect(&database_url()).await?;
+    sqlx::query("DELETE FROM post.posts WHERE id = ANY($1)")
+        .bind(&post_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query("DELETE FROM review.reviews WHERE id = ANY($1)")
+        .bind(&review_ids)
+        .execute(&mut connection)
+        .await?;
     sqlx::query(
         "DELETE FROM media.files WHERE id = ANY($1) OR owner_account_id = ANY($2) \
          OR uploader_profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($2))",
@@ -112,15 +251,19 @@ async fn remove_rows(media_ids: Vec<Uuid>, account_ids: Vec<Uuid>) -> sqlx::Resu
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        let media_ids = std::mem::take(&mut *self.media_ids.lock().unwrap());
-        let account_ids = std::mem::take(&mut *self.account_ids.lock().unwrap());
+        let rows = TrackedRows {
+            media_ids: std::mem::take(&mut *self.media_ids.lock().unwrap()),
+            account_ids: std::mem::take(&mut *self.account_ids.lock().unwrap()),
+            post_ids: std::mem::take(&mut *self.post_ids.lock().unwrap()),
+            review_ids: std::mem::take(&mut *self.review_ids.lock().unwrap()),
+        };
         // A pool belongs to the test's runtime, so a thread with its own runtime and connection removes the rows.
         let outcome = std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("a runtime is built")
-                .block_on(remove_rows(media_ids, account_ids))
+                .block_on(remove_rows(rows))
         })
         .join();
         match outcome {

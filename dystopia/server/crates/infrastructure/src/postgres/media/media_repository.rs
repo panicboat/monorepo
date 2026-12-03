@@ -50,12 +50,25 @@ macro_rules! columns {
 
 const FIND_BY_ID: &str = concat!("SELECT ", columns!(), " FROM media.files WHERE id = $1");
 
+const FIND_MANY: &str = concat!(
+    "SELECT ",
+    columns!(),
+    " FROM media.files WHERE id = ANY($1)"
+);
+
+const OWNED_IDS: &str =
+    "SELECT id FROM media.files WHERE id = ANY($1) AND uploader_profile_id = $2";
+
 const INSERT: &str = concat!(
     "INSERT INTO media.files (id, media_type, filename, content_type, size_bytes, media_key, \
      thumbnail_key, uploader_profile_id, owner_account_id) \
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ",
     columns!()
 );
+
+pub(super) fn uuids(ids: &[MediaId]) -> Vec<Uuid> {
+    ids.iter().map(MediaId::as_uuid).collect()
+}
 
 pub struct PgMediaRepository {
     pool: PgPool,
@@ -76,6 +89,29 @@ impl MediaRepository for PgMediaRepository {
             .await
             .map_err(PortError::new)?;
         Ok(row.map(Media::from))
+    }
+
+    async fn find_many(&self, ids: &[MediaId]) -> Result<Vec<Media>, PortError> {
+        let rows: Vec<MediaRow> = sqlx::query_as(FIND_MANY)
+            .bind(uuids(ids))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(PortError::new)?;
+        Ok(rows.into_iter().map(Media::from).collect())
+    }
+
+    async fn owned_ids(
+        &self,
+        uploader: ProfileId,
+        ids: &[MediaId],
+    ) -> Result<Vec<MediaId>, PortError> {
+        let rows: Vec<Uuid> = sqlx::query_scalar(OWNED_IDS)
+            .bind(uuids(ids))
+            .bind(uploader.as_uuid())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(PortError::new)?;
+        Ok(rows.into_iter().map(MediaId::new).collect())
     }
 
     async fn create(&self, new: NewMedia) -> Result<Media, PortError> {
