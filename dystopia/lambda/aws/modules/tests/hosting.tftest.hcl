@@ -141,7 +141,7 @@ run "grpc_port_avoids_the_lambda_runtime_api" {
   }
 }
 
-run "media_server_settings" {
+run "rust_server_settings" {
   command = plan
 
   assert {
