@@ -4,3 +4,15 @@ pub mod media {
         include!("media.v1.tonic.rs");
     }
 }
+pub mod profile {
+    pub mod v1 {
+        include!("profile.v1.rs");
+        include!("profile.v1.tonic.rs");
+    }
+}
+pub mod review {
+    pub mod v1 {
+        include!("review.v1.rs");
+        include!("review.v1.tonic.rs");
+    }
+}

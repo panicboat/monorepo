@@ -22,6 +22,12 @@ pub struct NewMedia {
 #[async_trait]
 pub trait MediaRepository: Send + Sync {
     async fn find(&self, id: MediaId) -> Result<Option<Media>, PortError>;
+    async fn find_many(&self, ids: &[MediaId]) -> Result<Vec<Media>, PortError>;
+    async fn owned_ids(
+        &self,
+        uploader: ProfileId,
+        ids: &[MediaId],
+    ) -> Result<Vec<MediaId>, PortError>;
     async fn create(&self, new: NewMedia) -> Result<Media, PortError>;
     async fn delete(&self, id: MediaId) -> Result<(), PortError>;
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use application::media::use_cases::{GetUploadUrl, GetUploadUrlError};
-use testing::FakeMediaStorage;
+use testing::media::FakeMediaStorage;
 
 use crate::media::support::{PROFILE, key_for, profile};
 

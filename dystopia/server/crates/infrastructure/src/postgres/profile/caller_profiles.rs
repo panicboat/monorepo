@@ -6,13 +6,7 @@ use domain::profile::values::ProfileId;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-// Both lookups share one visibility rule, and sqlx 0.9 accepts only 'static SQL, so it is spliced with concat!.
-macro_rules! visible_profiles {
-    () => {
-        "FROM profile.profiles WHERE disabled_at IS NULL \
-         AND account_id IN (SELECT id FROM identity.accounts WHERE deactivated_at IS NULL)"
-    };
-}
+use super::sql::visible_profiles;
 
 const VISIBLE_IDS_BY_ACCOUNT: &str = concat!(
     "SELECT id ",

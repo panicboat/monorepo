@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::error::Error;
 
 use application::media::ports::{MediaRepository, NewMedia};
@@ -7,7 +8,7 @@ use domain::media::values::{MediaId, MediaKey, MediaKind};
 use domain::profile::values::ProfileId;
 use infrastructure::postgres::media::PgMediaRepository;
 use sqlx::PgPool;
-use testing::postgres::{Cleanup, pool};
+use testing::shared::postgres::{Cleanup, pool};
 use uuid::Uuid;
 
 async fn count(pool: &PgPool, sql: &'static str, id: Uuid) -> i64 {
@@ -171,6 +172,77 @@ async fn deletes_a_row() {
 }
 
 #[tokio::test]
+async fn finds_many_rows_and_skips_missing_ids() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let repository = PgMediaRepository::new(pool.clone());
+    let first = MediaId::generate();
+    let second = MediaId::generate();
+    let missing = MediaId::generate();
+    for id in [first, second] {
+        cleanup.track_media(id.as_uuid());
+        repository
+            .create(new_media(id, MediaKind::Image, profile_id, account_id))
+            .await
+            .unwrap();
+    }
+
+    let found = repository
+        .find_many(&[first, missing, second, first])
+        .await
+        .unwrap();
+
+    let ids: HashSet<MediaId> = found.iter().map(|media| media.id).collect();
+    assert_eq!(found.len(), 2);
+    assert_eq!(ids, HashSet::from([first, second]));
+    assert!(repository.find_many(&[]).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn owned_ids_filters_by_uploader() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let other_profile_id = cleanup.add_profile(&pool, account_id).await;
+    let repository = PgMediaRepository::new(pool.clone());
+    let owned = MediaId::generate();
+    let others = MediaId::generate();
+    let unowned = MediaId::generate();
+    let missing = MediaId::generate();
+    for (id, uploader) in [(owned, profile_id), (others, other_profile_id)] {
+        cleanup.track_media(id.as_uuid());
+        repository
+            .create(new_media(id, MediaKind::Image, uploader, account_id))
+            .await
+            .unwrap();
+    }
+    cleanup.track_media(unowned.as_uuid());
+    sqlx::query("INSERT INTO media.files (id, media_type) VALUES ($1, 'image')")
+        .bind(unowned.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let ids = repository
+        .owned_ids(
+            ProfileId::new(profile_id),
+            &[owned, others, unowned, missing],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(ids, vec![owned]);
+    assert!(
+        repository
+            .owned_ids(ProfileId::new(profile_id), &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn hides_the_database_error_type_behind_the_port_error() {
     let pool = pool().await;
     pool.close().await;
@@ -182,6 +254,11 @@ async fn hides_the_database_error_type_behind_the_port_error() {
         repository.find(id).await.unwrap_err(),
         repository.create(new).await.unwrap_err(),
         repository.delete(id).await.unwrap_err(),
+        repository.find_many(&[id]).await.unwrap_err(),
+        repository
+            .owned_ids(ProfileId::new(Uuid::now_v7()), &[id])
+            .await
+            .unwrap_err(),
     ];
 
     for error in &errors {

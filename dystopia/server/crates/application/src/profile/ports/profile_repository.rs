@@ -1,0 +1,26 @@
+use async_trait::async_trait;
+use domain::identity::values::{AccountId, Role};
+use domain::media::values::MediaId;
+use domain::profile::values::ProfileId;
+
+use crate::shared::PortError;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileRecord {
+    pub id: ProfileId,
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+    pub avatar_media_id: Option<MediaId>,
+    pub is_private: bool,
+    pub role_code: i32,
+    pub industry: Option<String>,
+}
+
+#[async_trait]
+pub trait ProfileRepository: Send + Sync {
+    async fn visible_ids(&self, ids: &[ProfileId]) -> Result<Vec<ProfileId>, PortError>;
+    async fn visible_role_of(&self, profile: ProfileId) -> Result<Option<Role>, PortError>;
+    async fn account_of(&self, profile: ProfileId) -> Result<Option<AccountId>, PortError>;
+    async fn visible_locked_ids(&self, ids: &[ProfileId]) -> Result<Vec<ProfileId>, PortError>;
+    async fn visible_records(&self, ids: &[ProfileId]) -> Result<Vec<ProfileRecord>, PortError>;
+}

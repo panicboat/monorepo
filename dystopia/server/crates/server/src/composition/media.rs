@@ -2,9 +2,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use application::media::ports::MediaStorage;
-use application::media::use_cases::{DeleteMedia, GetUploadUrl, RegisterMedia};
+use application::media::use_cases::{
+    DeleteMedia, DiscardDetachedMedia, GetMediaFiles, GetUploadUrl, RegisterMedia,
+    SelectOwnedMediaIds,
+};
 use infrastructure::local::media::LocalMediaStorage;
-use infrastructure::postgres::media::PgMediaRepository;
+use infrastructure::postgres::media::{PgMediaRepository, PgMediaUsage};
 use infrastructure::s3::media::S3MediaStorage;
 use infrastructure::system::SystemClock;
 use presentation::grpc::media::handlers::MediaHandler;
@@ -59,18 +62,40 @@ impl StorageConfig {
     }
 }
 
-pub async fn service(
-    vars: &Vars,
-    pool: &PgPool,
-) -> Result<MediaServiceServer<MediaHandler>, VarError> {
+pub struct MediaUseCases {
+    pub get_upload_url: GetUploadUrl,
+    pub register_media: RegisterMedia,
+    pub delete_media: DeleteMedia,
+    pub get_media_files: Arc<GetMediaFiles>,
+    pub select_owned_media_ids: Arc<SelectOwnedMediaIds>,
+    pub discard_detached_media: Arc<DiscardDetachedMedia>,
+}
+
+pub async fn use_cases(vars: &Vars, pool: &PgPool) -> Result<MediaUseCases, VarError> {
     let storage = StorageConfig::from_vars(vars)?.build().await;
     let repository = Arc::new(PgMediaRepository::new(pool.clone()));
-    let handler = MediaHandler::new(
-        GetUploadUrl::new(storage.clone()),
-        RegisterMedia::new(repository.clone(), storage.clone(), Arc::new(SystemClock)),
-        DeleteMedia::new(repository, storage),
-    );
-    Ok(MediaServiceServer::new(handler))
+    let usage = Arc::new(PgMediaUsage::new(pool.clone()));
+    let clock = Arc::new(SystemClock);
+    Ok(MediaUseCases {
+        get_upload_url: GetUploadUrl::new(storage.clone()),
+        register_media: RegisterMedia::new(repository.clone(), storage.clone(), clock.clone()),
+        delete_media: DeleteMedia::new(repository.clone(), storage.clone()),
+        get_media_files: Arc::new(GetMediaFiles::new(
+            repository.clone(),
+            storage.clone(),
+            clock,
+        )),
+        select_owned_media_ids: Arc::new(SelectOwnedMediaIds::new(repository.clone())),
+        discard_detached_media: Arc::new(DiscardDetachedMedia::new(repository, storage, usage)),
+    })
+}
+
+pub fn service(media: MediaUseCases) -> MediaServiceServer<MediaHandler> {
+    MediaServiceServer::new(MediaHandler::new(
+        media.get_upload_url,
+        media.register_media,
+        media.delete_media,
+    ))
 }
 
 #[cfg(test)]

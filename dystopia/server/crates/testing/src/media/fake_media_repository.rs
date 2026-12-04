@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,12 +8,14 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::media::entities::Media;
 use domain::media::values::MediaId;
+use domain::profile::values::ProfileId;
 
 #[derive(Default)]
 pub struct FakeMediaRepository {
     rows: Mutex<HashMap<MediaId, Media>>,
     created_row: Mutex<Option<Media>>,
     pub erroring_finds: AtomicBool,
+    pub erroring_owned_ids: AtomicBool,
     pub erroring_creates: AtomicBool,
     pub erroring_deletes: AtomicBool,
 }
@@ -48,6 +50,31 @@ impl MediaRepository for FakeMediaRepository {
     async fn find(&self, id: MediaId) -> Result<Option<Media>, PortError> {
         FakeMediaRepository::fail_if(&self.erroring_finds)?;
         Ok(self.stored(id))
+    }
+
+    async fn find_many(&self, ids: &[MediaId]) -> Result<Vec<Media>, PortError> {
+        FakeMediaRepository::fail_if(&self.erroring_finds)?;
+        let mut seen = HashSet::new();
+        Ok(ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .filter_map(|id| self.stored(*id))
+            .collect())
+    }
+
+    async fn owned_ids(
+        &self,
+        uploader: ProfileId,
+        ids: &[MediaId],
+    ) -> Result<Vec<MediaId>, PortError> {
+        FakeMediaRepository::fail_if(&self.erroring_owned_ids)?;
+        Ok(self
+            .find_many(ids)
+            .await?
+            .into_iter()
+            .filter(|media| media.uploaded_by(uploader))
+            .map(|media| media.id)
+            .collect())
     }
 
     async fn create(&self, new: NewMedia) -> Result<Media, PortError> {

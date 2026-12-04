@@ -12,8 +12,8 @@ use presentation::grpc::stub::media::v1 as pb;
 use presentation::grpc::stub::media::v1::media_service_client::MediaServiceClient;
 use presentation::grpc::stub::media::v1::media_service_server::MediaServiceServer;
 use sqlx::PgPool;
-use testing::postgres::{Cleanup, deactivate_account, disable_profile, pool};
-use testing::{FakeMediaRepository, FakeMediaStorage};
+use testing::media::{FakeMediaRepository, FakeMediaStorage};
+use testing::shared::postgres::{Cleanup, deactivate_account, disable_profile, pool};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
 

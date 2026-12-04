@@ -49,7 +49,7 @@ bin/stack down
 - 使い捨ての DB を作り直し、migrate と seed を入れる。
 - monolith・`cargo build --release` した Rust の server・`next build` した frontend を固定のポートで起動する。
 - frontend は偽の Cognito を使う。
-- frontend は media の gRPC を server に向ける。
+- frontend は media とクチコミの gRPC を server に向ける。
 
 DB 名・ポート・ブラウザで開く URL は `bin/stack` と `e2e.config.ts` に書かれている。
 別の URL に向けるときは `APP_URL` を設定する。

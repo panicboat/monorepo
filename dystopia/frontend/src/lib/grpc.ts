@@ -1,6 +1,10 @@
 import { createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
-import { mediaServiceUrl, monolithUrl } from "@/lib/grpc-endpoints";
+import {
+  mediaServiceUrl,
+  monolithUrl,
+  reviewServiceUrl,
+} from "@/lib/grpc-endpoints";
 import { traceContextInterceptor } from "@/lib/otel-interceptor";
 import { IdentityService } from "@/stub/identity/v1/service_pb";
 import { MediaService } from "@/stub/media/v1/media_service_pb";
@@ -28,6 +32,11 @@ const transport = createGrpcTransport({
 
 const mediaTransport = createGrpcTransport({
   baseUrl: mediaServiceUrl(process.env),
+  interceptors: [traceContextInterceptor],
+});
+
+const reviewTransport = createGrpcTransport({
+  baseUrl: reviewServiceUrl(process.env),
   interceptors: [traceContextInterceptor],
 });
 
@@ -60,6 +69,6 @@ export const footprintsClient = createClient(FootprintsService, transport);
 
 export const karteClient = createClient(KarteService, transport);
 
-export const reviewClient = createClient(ReviewService, transport);
+export const reviewClient = createClient(ReviewService, reviewTransport);
 
 export const scheduleClient = createClient(ScheduleService, transport);

@@ -2,16 +2,18 @@
 
 ## What
 
-dystopia を AWS Lambda で動かすための構成。常時稼働のクラスタを持たずに固定費を抑えるため、frontend（Next.js）・monolith（gRPC）・media の gRPC を提供する Rust のサーバーを 1 つのコンテナイメージに同居させ、CloudFront と Lambda Function URL の後ろで動かす。
+dystopia を AWS Lambda で動かすための構成。
+常時稼働のクラスタを持たずに固定費を抑えるため、frontend（Next.js）・monolith（gRPC）・media とクチコミの gRPC を提供する Rust のサーバーを 1 つのコンテナイメージに同居させ、CloudFront と Lambda Function URL の後ろで動かす。
 
 ```
 Browser → CloudFront → Lambda Function URL → Lambda Web Adapter → Next.js :3000
                                                                     ├→ gRPC 127.0.0.1:50051 → RDS
-                                                                    └→ media の gRPC（Rust） 127.0.0.1:50052 → RDS・S3
+                                                                    └→ Rust の gRPC（呼ぶのは media のみ） 127.0.0.1:50052 → RDS・S3
 ```
 
 frontend の media の client は、`MEDIA_SERVICE_URL` で Rust のサーバーの `127.0.0.1:50052` に向く。
 それ以外の client は monolith の `127.0.0.1:50051` に向く。
+`REVIEW_SERVICE_URL` は設定せず、クチコミの client も monolith に向く。
 Rust のサーバーは [dystopia/server](../server/README.md) にある。
 
 アプリの機能と slice の構成は [dystopia/docs](../docs/README.md) にある。
@@ -44,7 +46,7 @@ Rust のサーバーは [dystopia/server](../server/README.md) にある。
 | パス | 内容 |
 |---|---|
 | `image/Dockerfile` | 統合イメージ。ビルドコンテキストは `dystopia/` |
-| `image/start` | アプリ用関数の起動スクリプト。gRPC（Ruby）・Rust の media サーバー・Next.js を起動し、どれか 1 つが終了したら全体を終了する |
+| `image/start` | アプリ用関数の起動スクリプト。<br>gRPC（Ruby）・Rust のサーバー・Next.js を起動し、どれか 1 つが終了したら全体を終了する |
 | `image/task.mjs` | task 用関数の HTTP サーバー。migration、SQL、退会したアカウントの削除処理の実行を受ける |
 | `aws/modules` | Terraform。ECR、Lambda、CloudFront、EventBridge Scheduler |
 | `aws/production` | Terragrunt の production 設定 |

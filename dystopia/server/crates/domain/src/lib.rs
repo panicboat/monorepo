@@ -1,4 +1,5 @@
 pub mod identity;
 pub mod media;
 pub mod profile;
-mod shared;
+pub mod review;
+pub mod shared;

@@ -4,7 +4,7 @@ use application::profile::ports::CallerProfiles;
 use domain::identity::values::AccountId;
 use domain::profile::values::ProfileId;
 use infrastructure::postgres::profile::PgCallerProfiles;
-use testing::postgres::{Cleanup, deactivate_account, disable_profile, pool};
+use testing::shared::postgres::{Cleanup, deactivate_account, disable_profile, pool};
 use uuid::Uuid;
 
 fn account(id: Uuid) -> AccountId {

@@ -1,13 +1,17 @@
 use std::sync::Arc;
 
-use application::media::use_cases::{DeleteMedia, RegisterMedia, RegisterMediaInput};
+use application::media::use_cases::{
+    DeleteMedia, DiscardDetachedMedia, GetMediaFiles, RegisterMedia, RegisterMediaInput,
+    SelectOwnedMediaIds,
+};
 use application::profile::use_cases::ActingProfile;
 use chrono::{DateTime, TimeZone, Utc};
 use domain::identity::values::AccountId;
 use domain::media::entities::Media;
 use domain::media::values::{MediaId, MediaKey, MediaKind};
 use domain::profile::values::ProfileId;
-use testing::{FakeMediaRepository, FakeMediaStorage, FixedClock};
+use testing::media::{FakeMediaRepository, FakeMediaStorage, FakeMediaUsage};
+use testing::shared::FixedClock;
 
 pub const PROFILE: &str = "0190a000-0000-7000-8000-000000000001";
 pub const OTHER_PROFILE: &str = "0190a000-0000-7000-8000-000000000002";
@@ -28,6 +32,7 @@ pub fn clock_time() -> DateTime<Utc> {
 pub struct Fixture {
     pub storage: Arc<FakeMediaStorage>,
     pub repository: Arc<FakeMediaRepository>,
+    pub usage: Arc<FakeMediaUsage>,
     pub profile: ProfileId,
     pub account: AccountId,
 }
@@ -37,6 +42,7 @@ impl Fixture {
         Fixture {
             storage: Arc::new(FakeMediaStorage::new()),
             repository: Arc::new(FakeMediaRepository::new()),
+            usage: Arc::new(FakeMediaUsage::new()),
             profile: profile(PROFILE),
             account: AccountId::parse(ACCOUNT).unwrap(),
         }
@@ -52,6 +58,26 @@ impl Fixture {
 
     pub fn delete_media(&self) -> DeleteMedia {
         DeleteMedia::new(self.repository.clone(), self.storage.clone())
+    }
+
+    pub fn discard_detached_media(&self) -> DiscardDetachedMedia {
+        DiscardDetachedMedia::new(
+            self.repository.clone(),
+            self.storage.clone(),
+            self.usage.clone(),
+        )
+    }
+
+    pub fn get_media_files(&self) -> GetMediaFiles {
+        GetMediaFiles::new(
+            self.repository.clone(),
+            self.storage.clone(),
+            Arc::new(FixedClock::new(clock_time())),
+        )
+    }
+
+    pub fn select_owned_media_ids(&self) -> SelectOwnedMediaIds {
+        SelectOwnedMediaIds::new(self.repository.clone())
     }
 
     pub fn input(&self, media_id: &str) -> RegisterMediaInput {
