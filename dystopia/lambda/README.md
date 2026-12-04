@@ -8,12 +8,11 @@ dystopia を AWS Lambda で動かすための構成。
 ```
 Browser → CloudFront → Lambda Function URL → Lambda Web Adapter → Next.js :3000
                                                                     ├→ gRPC 127.0.0.1:50051 → RDS
-                                                                    └→ Rust の gRPC（呼ぶのは media のみ） 127.0.0.1:50052 → RDS・S3
+                                                                    └→ Rust の gRPC（呼ぶのは media・クチコミ） 127.0.0.1:50052 → RDS・S3
 ```
 
-frontend は `SERVER_URL` に Rust のサーバーの `http://127.0.0.1:50052` を、`SERVER_SERVICES` に `media` を設定し、media の client だけがそのサーバーに向く。
+frontend は `SERVER_URL` に Rust のサーバーの `http://127.0.0.1:50052` を、`SERVER_SERVICES` に `media,review` を設定し、media とクチコミの client がそのサーバーに向く。
 それ以外の client は monolith の `127.0.0.1:50051` に向く。
-クチコミの client も `SERVER_SERVICES` に書かないので monolith に向く。
 Rust のサーバーは [dystopia/server](../server/README.md) にある。
 
 アプリの機能と slice の構成は [dystopia/docs](../docs/README.md) にある。

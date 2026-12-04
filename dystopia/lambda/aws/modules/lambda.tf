@@ -136,7 +136,7 @@ resource "aws_lambda_function" "app" {
       MONOLITH_URL                     = "http://127.0.0.1:${local.grpc_port}"
       SERVER_BIND_ADDRESS              = "127.0.0.1:${local.server_port}"
       SERVER_URL                       = "http://127.0.0.1:${local.server_port}"
-      SERVER_SERVICES                  = "media"
+      SERVER_SERVICES                  = "media,review"
       MEDIA_STORAGE                    = "s3"
       COGNITO_ADAPTER                  = "aws"
       OTEL_SDK_DISABLED                = "true"
