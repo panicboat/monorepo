@@ -33,15 +33,15 @@ flowchart LR
 ```
 
 - frontend は画面と API route を持つ。
-  - ブラウザは API route を呼び、API route が monolith または server の gRPC を呼ぶ（向き先は `MEDIA_SERVICE_URL`・`REVIEW_SERVICE_URL` で決まる）
+  - ブラウザは API route を呼び、API route が monolith または server の gRPC を呼ぶ（service ごとの向き先は `SERVER_URL`・`SERVER_SERVICES` で決まる）
     - メディアの本体とサムネイルは、monolith または server が発行して API route が返す署名付き URL で S3 に直接アップロードし、S3 から直接読み込む
 - monolith は 1 プロセスで全 slice の gRPC サービスを提供する。
   - slice ごとに proto のパッケージを持つ
   - アプリのテーブルは slice ごとの schema に置く
     - feed と discovery はテーブルを持たず、schema も作らない
 - server は media と review の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`）を Rust で提供する。
-  - frontend の `MEDIA_SERVICE_URL` が server を指すときは、media のアップロード URL と配信 URL を server が発行し、指さないときは monolith が発行する。
-  - frontend の `REVIEW_SERVICE_URL` が server を指すときは、クチコミの RPC を server が処理し、指さないときは monolith が処理する。
+  - frontend の `SERVER_SERVICES` に `media` があるときは、media のアップロード URL と配信 URL を server が発行し、無いときは monolith が発行する。
+  - frontend の `SERVER_SERVICES` に `review` があるときは、クチコミの RPC を server が処理し、無いときは monolith が処理する。
   - server と monolith の media slice・review slice は、同じ `media` と `review` の schema の行を読み書きする。
   - クチコミが頼る identity・profile・social・media の判定は、server の中の use case として持つ。
 - monolith の post・profile・review の各 slice とアカウントの削除処理は、同じプロセス内で media slice を呼ぶ。

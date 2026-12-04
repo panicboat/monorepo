@@ -1,10 +1,6 @@
-import { createClient } from "@connectrpc/connect";
+import { createClient, type Transport } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
-import {
-  mediaServiceUrl,
-  monolithUrl,
-  reviewServiceUrl,
-} from "@/lib/grpc-endpoints";
+import { serviceUrl, type ServiceName } from "@/lib/grpc-endpoints";
 import { traceContextInterceptor } from "@/lib/otel-interceptor";
 import { IdentityService } from "@/stub/identity/v1/service_pb";
 import { MediaService } from "@/stub/media/v1/media_service_pb";
@@ -25,50 +21,83 @@ import { MessagingService } from "@/stub/messaging/v1/messaging_service_pb";
 import { FootprintsService } from "@/stub/footprints/v1/footprints_service_pb";
 import { ScheduleService } from "@/stub/schedule/v1/schedule_service_pb";
 
-const transport = createGrpcTransport({
-  baseUrl: monolithUrl(process.env),
-  interceptors: [traceContextInterceptor],
-});
+const transports = new Map<string, Transport>();
 
-const mediaTransport = createGrpcTransport({
-  baseUrl: mediaServiceUrl(process.env),
-  interceptors: [traceContextInterceptor],
-});
+export function transportFor(
+  service: ServiceName,
+  env: NodeJS.ProcessEnv = process.env,
+): Transport {
+  const baseUrl = serviceUrl(service, env);
+  let transport = transports.get(baseUrl);
+  if (!transport) {
+    transport = createGrpcTransport({
+      baseUrl,
+      interceptors: [traceContextInterceptor],
+    });
+    transports.set(baseUrl, transport);
+  }
+  return transport;
+}
 
-const reviewTransport = createGrpcTransport({
-  baseUrl: reviewServiceUrl(process.env),
-  interceptors: [traceContextInterceptor],
-});
+export const identityClient = createClient(
+  IdentityService,
+  transportFor("identity"),
+);
 
-export const identityClient = createClient(IdentityService, transport);
+export const mediaClient = createClient(MediaService, transportFor("media"));
 
-export const mediaClient = createClient(MediaService, mediaTransport);
+export const postClient = createClient(PostService, transportFor("post"));
+export const likeClient = createClient(LikeService, transportFor("post"));
+export const commentClient = createClient(CommentService, transportFor("post"));
 
-export const postClient = createClient(PostService, transport);
-export const likeClient = createClient(LikeService, transport);
-export const commentClient = createClient(CommentService, transport);
+export const socialFollowClient = createClient(
+  SocialFollowService,
+  transportFor("social"),
+);
+export const socialBlockClient = createClient(
+  SocialBlockService,
+  transportFor("social"),
+);
 
-export const socialFollowClient = createClient(SocialFollowService, transport);
-export const socialBlockClient = createClient(SocialBlockService, transport);
+export const feedClient = createClient(FeedService, transportFor("feed"));
 
-export const feedClient = createClient(FeedService, transport);
+export const profileClient = createClient(
+  ProfileService,
+  transportFor("profile"),
+);
 
-export const profileClient = createClient(ProfileService, transport);
+export const notificationClient = createClient(
+  NotificationService,
+  transportFor("notifications"),
+);
 
-export const notificationClient = createClient(NotificationService, transport);
+export const bookmarkClient = createClient(
+  BookmarkService,
+  transportFor("bookmarks"),
+);
 
-export const bookmarkClient = createClient(BookmarkService, transport);
+export const reportClient = createClient(ReportService, transportFor("report"));
 
-export const reportClient = createClient(ReportService, transport);
+export const discoveryClient = createClient(
+  DiscoveryService,
+  transportFor("discovery"),
+);
 
-export const discoveryClient = createClient(DiscoveryService, transport);
+export const messagingClient = createClient(
+  MessagingService,
+  transportFor("messaging"),
+);
 
-export const messagingClient = createClient(MessagingService, transport);
+export const footprintsClient = createClient(
+  FootprintsService,
+  transportFor("footprints"),
+);
 
-export const footprintsClient = createClient(FootprintsService, transport);
+export const karteClient = createClient(KarteService, transportFor("karte"));
 
-export const karteClient = createClient(KarteService, transport);
+export const reviewClient = createClient(ReviewService, transportFor("review"));
 
-export const reviewClient = createClient(ReviewService, reviewTransport);
-
-export const scheduleClient = createClient(ScheduleService, transport);
+export const scheduleClient = createClient(
+  ScheduleService,
+  transportFor("schedule"),
+);
