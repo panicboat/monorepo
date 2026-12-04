@@ -11,9 +11,9 @@ Browser → CloudFront → Lambda Function URL → Lambda Web Adapter → Next.j
                                                                     └→ Rust の gRPC（呼ぶのは media のみ） 127.0.0.1:50052 → RDS・S3
 ```
 
-frontend の media の client は、`MEDIA_SERVICE_URL` で Rust のサーバーの `127.0.0.1:50052` に向く。
+frontend は `SERVER_URL` に Rust のサーバーの `http://127.0.0.1:50052` を、`SERVER_SERVICES` に `media` を設定し、media の client だけがそのサーバーに向く。
 それ以外の client は monolith の `127.0.0.1:50051` に向く。
-`REVIEW_SERVICE_URL` は設定せず、クチコミの client も monolith に向く。
+クチコミの client も `SERVER_SERVICES` に書かないので monolith に向く。
 Rust のサーバーは [dystopia/server](../server/README.md) にある。
 
 アプリの機能と slice の構成は [dystopia/docs](../docs/README.md) にある。

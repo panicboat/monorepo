@@ -8,8 +8,10 @@
 
 - monolith も media slice と review slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。
-- frontend は `MEDIA_SERVICE_URL` で media の向き先を、`REVIEW_SERVICE_URL` でクチコミの向き先を選ぶ。
-  - 設定すればこのサーバーに向き、無ければ monolith に向く。
+- frontend は `SERVER_URL` にこのサーバーの URL を、`SERVER_SERVICES` にこのサーバーへ向ける service をカンマ区切りで指定する。
+  - `SERVER_SERVICES` に書いた service の client はこのサーバーに向き、書かない service は monolith に向く。
+  - service 名は proto の package 名（`media`・`review` など）。
+  - 知らない名前があるとき、また `SERVER_SERVICES` があって `SERVER_URL` が空のときは、frontend が gRPC client を読み込むときに失敗する。
 - クチコミが頼る identity・profile・social・media の判定は、このサーバーの中の use case として持つ。
   - それらのドメインの RPC は提供しない。
 - DB の migration はこのサーバーが持たない。
