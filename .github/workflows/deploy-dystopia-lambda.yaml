@@ -155,13 +155,24 @@ jobs:
         run: |
           set -euo pipefail
           function_url="$(aws lambda get-function-url-config --function-name "$APP_FUNCTION" --query FunctionUrl --output text)"
-          for attempt in 1 2 3 4 5; do
-            status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$function_url" || true)"
-            echo "attempt ${attempt}: HTTP ${status}"
-            if [ "$status" -ge 200 ] && [ "$status" -lt 400 ]; then
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::The application function did not answer after the update."
-          exit 1
+          probe() {
+            local url="$1" below="$2" status
+            for attempt in 1 2 3 4 5; do
+              status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$url" || true)"
+              echo "attempt ${attempt}: ${url} HTTP ${status}"
+              if [ "$status" -ge 200 ] && [ "$status" -lt "$below" ]; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          if ! probe "$function_url" 400; then
+            echo "::error::The application function did not answer after the update."
+            exit 1
+          fi
+          # The root page does not load the gRPC clients, so a mistyped SERVER_SERVICES surfaces only as a 5xx from an API route.
+          if ! probe "${function_url%/}/api/footprints/unread-count" 500; then
+            echo "::error::An API route that loads the gRPC clients answered 5xx after the update."
+            exit 1
+          fi
