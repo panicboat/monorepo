@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use domain::notifications::policies::PushMessage;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
@@ -23,7 +24,7 @@ pub enum DeliveryOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushDelivery {
     pub target: PushTarget,
-    pub payload: String,
+    pub message: PushMessage,
 }
 
 #[async_trait]

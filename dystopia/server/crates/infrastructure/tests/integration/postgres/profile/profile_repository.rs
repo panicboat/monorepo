@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use application::profile::ports::{ProfileRecord, ProfileRepository};
+use application::profile::ports::{ProfileRecord, ProfileRepository, VisibleProfileRecord};
 use domain::identity::values::{AccountId, Role};
 use domain::media::values::MediaId;
 use domain::profile::values::ProfileId;
@@ -226,6 +226,85 @@ async fn visible_records_excludes_deactivated_accounts() {
 }
 
 #[tokio::test]
+async fn visible_profile_reads_the_account_and_names() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, profile_id) = cleanup.create_profile(&pool).await;
+    let username = format!("u{}", &Uuid::now_v7().simple().to_string()[12..]);
+    set_username(&pool, profile_id, &username).await;
+
+    let found = PgProfileRepository::new(pool)
+        .visible_profile(profile(profile_id))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        found,
+        Some(VisibleProfileRecord {
+            id: profile(profile_id),
+            account: account(account_id),
+            username: Some(username),
+            display_name: Some("User".to_string()),
+        })
+    );
+}
+
+#[tokio::test]
+async fn visible_profile_finds_nothing_for_hidden_or_unknown_profiles() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (_, disabled_id) = cleanup.create_profile(&pool).await;
+    disable_profile(&pool, disabled_id).await;
+    let (deactivated_account_id, deactivated_id) = cleanup.create_profile(&pool).await;
+    deactivate_account(&pool, deactivated_account_id).await;
+    let repository = PgProfileRepository::new(pool);
+
+    for id in [disabled_id, deactivated_id, Uuid::now_v7()] {
+        assert_eq!(
+            repository.visible_profile(profile(id)).await.unwrap(),
+            None,
+            "{id}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn visible_ids_of_account_excludes_disabled_profiles_and_other_accounts() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, first_id) = cleanup.create_profile(&pool).await;
+    let second_id = cleanup.add_profile(&pool, account_id).await;
+    let disabled_id = cleanup.add_profile(&pool, account_id).await;
+    disable_profile(&pool, disabled_id).await;
+    cleanup.create_profile(&pool).await;
+    let repository = PgProfileRepository::new(pool);
+
+    let ids = repository
+        .visible_ids_of_account(account(account_id))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        sorted(ids),
+        sorted(vec![profile(first_id), profile(second_id)])
+    );
+}
+
+#[tokio::test]
+async fn visible_ids_of_account_returns_nothing_for_a_deactivated_account() {
+    let pool = pool().await;
+    let cleanup = Cleanup::new();
+    let (account_id, _) = cleanup.create_profile(&pool).await;
+    deactivate_account(&pool, account_id).await;
+
+    let ids = PgProfileRepository::new(pool)
+        .visible_ids_of_account(account(account_id))
+        .await;
+
+    assert_eq!(ids.unwrap(), Vec::new());
+}
+
+#[tokio::test]
 async fn hides_the_database_error_type_behind_the_port_error() {
     let pool = pool().await;
     pool.close().await;
@@ -238,6 +317,11 @@ async fn hides_the_database_error_type_behind_the_port_error() {
         repository.account_of(id).await.unwrap_err(),
         repository.visible_locked_ids(&[id]).await.unwrap_err(),
         repository.visible_records(&[id]).await.unwrap_err(),
+        repository.visible_profile(id).await.unwrap_err(),
+        repository
+            .visible_ids_of_account(account(Uuid::now_v7()))
+            .await
+            .unwrap_err(),
     ];
 
     for error in &errors {

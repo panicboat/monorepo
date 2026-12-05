@@ -27,6 +27,14 @@ impl FakePushSubscriptionRepository {
         FakePushSubscriptionRepository::default()
     }
 
+    pub fn insert(&self, subscription: PushSubscription) {
+        self.rows.lock().unwrap().push(Row {
+            id: Uuid::now_v7(),
+            created_at: DateTime::<Utc>::UNIX_EPOCH,
+            subscription,
+        });
+    }
+
     fn fail_if_erroring(&self) -> Result<(), PortError> {
         if self.erroring.load(Ordering::SeqCst) {
             return Err(PortError::new("the connection closed"));

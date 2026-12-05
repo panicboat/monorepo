@@ -14,8 +14,8 @@ use hyper_util::client::legacy::connect::{Connect, HttpConnector};
 use hyper_util::rt::TokioExecutor;
 use url::Url;
 
-use super::encryption;
 use super::vapid::{VapidKey, VapidKeyError};
+use super::{encryption, payload};
 
 const TTL_SECONDS: &str = "86400";
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -115,7 +115,8 @@ where
     ) -> Result<DeliveryOutcome, String> {
         let audience = audience(endpoint).ok_or("the endpoint has no host")?;
         let target = &delivery.target;
-        let body = encryption::encrypt(delivery.payload.as_bytes(), &target.p256dh, &target.auth)
+        let plaintext = payload::serialize(&delivery.message);
+        let body = encryption::encrypt(plaintext.as_bytes(), &target.p256dh, &target.auth)
             .map_err(|error| error.to_string())?;
         let authorization = self
             .vapid

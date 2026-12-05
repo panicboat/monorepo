@@ -6,4 +6,10 @@ macro_rules! visible_profiles {
     };
 }
 
-pub(crate) use visible_profiles;
+macro_rules! visible_ids_of_account {
+    () => {
+        concat!("SELECT id ", visible_profiles!(), " AND account_id = $1")
+    };
+}
+
+pub(crate) use {visible_ids_of_account, visible_profiles};

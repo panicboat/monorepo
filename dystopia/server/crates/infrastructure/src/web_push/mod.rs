@@ -1,4 +1,5 @@
 pub mod encryption;
+pub mod payload;
 pub mod vapid;
 mod web_push_sender;
 
