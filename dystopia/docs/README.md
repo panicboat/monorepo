@@ -21,7 +21,7 @@ flowchart LR
   Browser -->|HTTPS| CloudFront
   CloudFront --> Frontend["frontend<br>Next.js（画面 + API route）"]
   Frontend -->|gRPC| Monolith["monolith<br>Hanami（slice ごとの gRPC サービス）"]
-  Frontend -->|media・クチコミの gRPC| Server["server<br>Rust（media・review の gRPC）"]
+  Frontend -->|media・クチコミ・通知の gRPC| Server["server<br>Rust（media・review・notifications の gRPC）"]
   Monolith --> DB[(PostgreSQL<br>slice ごとの schema)]
   Server --> DB
   Frontend --> Cognito[Cognito]
