@@ -51,7 +51,8 @@ Web Push を送るのは通知を作る側のドメインで、Rust で送る必
 ### Push sender
 
 - `application/notifications/ports` に、送る口（`PushSender`）を置く。
-  - 1 つの購読（endpoint・`p256dh`・`auth`）に、中身（JSON の文字列）と優先度（通常・高）を渡して送る。
+  - 1 つの購読（endpoint・`p256dh`・`auth`）に、中身（`PushMessage` の title・body・url）と優先度（通常・高）を渡して送る。
+  - 中身を JSON の文字列にするのは `infrastructure` の送信の部品で、port は JSON を知らない。
   - 結果は「届いた」「購読が無効」「失敗」の 3 つにする（Ruby の `:delivered`・`:gone`・`:failed`）。
   - 公開鍵（base64url）を返す。
   - VAPID が設定されていないときは、送る口を作らず、use case が「送らない」と判断できる形にする。
@@ -88,7 +89,7 @@ Web Push を送るのは通知を作る側のドメインで、Rust で送る必
 ### Tests
 
 - 暗号化は、RFC 8291 の Appendix A の値で確かめる。
-  - 送り手の一時的な鍵と salt を外から渡せる内部の関数を作り、テストだけがそれを使う。
+  - 送り手の一時的な鍵と salt を引数で受け取る内部の関数を作り、本番は乱数で作った値で、テストは Appendix A の値で呼ぶ。
 - 署名は、作った JWT を公開鍵で検証して確かめる。
 - 送信は、テストの中で立てた HTTPS ではないローカルのサーバーに送り、ヘッダー（`Content-Encoding`・`TTL`・`Urgency`・`Authorization`）と、状態の番号ごとの結果を確かめる。
   - そのため、送信の部品は接続先の作り方を外から渡せるようにする（本番は `hyper-rustls`）。

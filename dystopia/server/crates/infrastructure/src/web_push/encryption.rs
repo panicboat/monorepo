@@ -50,18 +50,6 @@ pub fn encrypt(plaintext: &[u8], p256dh: &str, auth: &str) -> Result<Vec<u8>, En
     seal(plaintext, p256dh, auth, &sender_key, salt)
 }
 
-pub fn encrypt_with_fixed_sender_key_and_salt(
-    plaintext: &[u8],
-    p256dh: &str,
-    auth: &str,
-    sender_private_key: &[u8],
-    salt: [u8; SALT_LENGTH],
-) -> Result<Vec<u8>, EncryptionError> {
-    let sender_key = PrivateKey::from_private_key(&ECDH_P256, sender_private_key)
-        .map_err(|_| EncryptionError::Crypto)?;
-    seal(plaintext, p256dh, auth, &sender_key, salt)
-}
-
 fn seal(
     plaintext: &[u8],
     p256dh: &str,
@@ -129,3 +117,6 @@ fn expand(prk: &hkdf::Prk, info: &[u8], length: usize) -> Result<Vec<u8>, Encryp
         .map_err(|_| EncryptionError::Crypto)?;
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

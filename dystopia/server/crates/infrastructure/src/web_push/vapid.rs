@@ -84,3 +84,6 @@ fn pem_body(pem: &str) -> Option<Vec<u8>> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests;

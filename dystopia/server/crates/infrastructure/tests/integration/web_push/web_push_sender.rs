@@ -13,8 +13,9 @@ use domain::notifications::policies::PushMessage;
 use hyper_util::client::legacy::connect::HttpConnector;
 use infrastructure::web_push::WebPushSender;
 use serde_json::Value;
-
-use super::support::{AUTH_SECRET, EC_PRIVATE_KEY_PEM, PUBLIC_KEY, UA_PUBLIC};
+use testing::notifications::web_push_keys::{
+    AUTH_SECRET, EC_PRIVATE_KEY_PEM, PUBLIC_KEY, UA_PUBLIC,
+};
 
 const PAYLOAD: &str = r#"{"title":"Dystopia","body":"hello","url":"/notifications"}"#;
 // The salt, the record size, the key length and the sender key, then the padding delimiter and the tag.

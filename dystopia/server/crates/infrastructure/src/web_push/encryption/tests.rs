@@ -1,8 +1,7 @@
-use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use infrastructure::web_push::encryption::encrypt_with_fixed_sender_key_and_salt;
+use testing::notifications::web_push_keys::{AUTH_SECRET, UA_PUBLIC};
 
-use super::support::{AUTH_SECRET, UA_PUBLIC};
+use super::*;
 
 // RFC 8291 Appendix A.
 const PLAINTEXT: &str = "V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24";
@@ -21,12 +20,13 @@ fn decode(value: &str) -> Vec<u8> {
 #[test]
 fn encrypts_the_rfc8291_appendix_a_example() {
     let salt: [u8; 16] = decode(SALT).try_into().unwrap();
+    let sender_key = PrivateKey::from_private_key(&ECDH_P256, &decode(AS_PRIVATE)).unwrap();
 
-    let body = encrypt_with_fixed_sender_key_and_salt(
+    let body = seal(
         &decode(PLAINTEXT),
         UA_PUBLIC,
         AUTH_SECRET,
-        &decode(AS_PRIVATE),
+        &sender_key,
         salt,
     )
     .unwrap();

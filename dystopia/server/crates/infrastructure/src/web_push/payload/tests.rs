@@ -1,5 +1,4 @@
-use domain::notifications::policies::PushMessage;
-use infrastructure::web_push::payload;
+use super::*;
 
 #[test]
 fn serializes_the_keys_in_order_with_ruby_json_generate_escapes() {
@@ -9,7 +8,7 @@ fn serializes_the_keys_in_order_with_ruby_json_generate_escapes() {
         url: "/notifications/open?profile=p&to=%2Fposts%2F1".to_string(),
     };
 
-    let json = payload::serialize(&message);
+    let json = serialize(&message);
 
     let expected = "{\"title\":\"a\\\"b\\\\c/d\\n\\t\u{7f}\u{2028}é\\u0001\",\
                     \"body\":\"あなたの投稿にいいねしました\",\
