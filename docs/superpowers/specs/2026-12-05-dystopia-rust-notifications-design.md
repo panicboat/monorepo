@@ -51,7 +51,8 @@ Web Push を送るのは通知を作る側のドメインで、Rust で送る必
 ### Push sender
 
 - `application/notifications/ports` に、送る口（`PushSender`）を置く。
-  - 1 つの購読（endpoint・`p256dh`・`auth`）に、中身（JSON の文字列）と優先度（通常・高）を渡して送る。
+  - 1 つの購読（endpoint・`p256dh`・`auth`）に、中身（`PushMessage` の title・body・url）と優先度（通常・高）を渡して送る。
+  - 中身を JSON の文字列にするのは `infrastructure` の送信の部品で、port は JSON を知らない。
   - 結果は「届いた」「購読が無効」「失敗」の 3 つにする（Ruby の `:delivered`・`:gone`・`:failed`）。
   - 公開鍵（base64url）を返す。
   - VAPID が設定されていないときは、送る口を作らず、use case が「送らない」と判断できる形にする。

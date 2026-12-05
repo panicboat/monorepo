@@ -93,7 +93,7 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
 |---|---|---|---|
 | `domain` | 規則と型 | なし | `uuid`・`chrono`・`thiserror`・`regex` |
 | `application` | use case と port | `domain` | 上に加えて `async-trait` |
-| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） | `domain`・`application` | 制限しない |
+| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計・Web Push） | `domain`・`application` | 制限しない |
 | `presentation` | gRPC の受け口と応答の組み立て | `domain`・`application` | 制限しない |
 | `server` | 起動、設定、依存の組み立て | `application`・`infrastructure`・`presentation` | 制限しない |
 | `testing` | テスト専用。偽の port、テスト用の DB の準備、テスト用の鍵 | `domain`・`application` | 制限しない |
@@ -203,7 +203,7 @@ crates/
 | `domain` | `policies` | 複数の集約にまたがる規則 |
 | `application` | `use_cases` | 1 ファイルに 1 つの use case と、その入力・出力・エラー |
 | `application` | `ports` | 外に求めるものの trait と、その引数・戻り値・エラーの型 |
-| `infrastructure` | `postgres`・`s3`・`local`・`system` など | 技術の名前で分け、その中をドメインで分ける。<br>ドメインに属さない部品（DB への接続、システムの時計）は、技術のディレクトリの直下に置く |
+| `infrastructure` | `postgres`・`s3`・`local`・`system`・`web_push` など | 技術の名前で分け、その中をドメインで分ける。<br>ドメインに属さない部品（DB への接続、システムの時計）は、技術のディレクトリの直下に置く。<br>外への HTTP の client の部品も、直下に置く（External HTTP） |
 | `presentation` | `grpc`・`http`・`jobs` | 入口の種類で分け、その中をドメインで分ける |
 | `presentation` | `handlers` | 1 ファイルに 1 つの service（入口が `grpc` のとき） |
 | `presentation` | `presenters` | 応答の message への変換 |
@@ -356,6 +356,24 @@ pub trait ReviewRepository: Send + Sync {
   - SQL でしか使わない条件は、SQL だけに書く。
     - 表示できるプロフィールの条件は、これに当たる。
 
+### External HTTP
+
+- 外への HTTP の client は、`infrastructure` の、技術の名前のディレクトリに置く。
+  - Web Push は `web_push` に置く。
+  - 技術の中の部品（暗号化・署名・送信）は、ドメインで分けずにそのディレクトリの直下に置く。
+- use case は、client を `application` の port を通して呼ぶ。
+  - Web Push は notifications の `PushSender` を通す。
+  - HTTP と TLS の型を `application` に出さないため。
+- テストは、接続先の作り方（connector）を受け取るコンストラクターで、通信の手段を差し替える。
+  - Web Push は `WebPushSender::with_connector` で、本番の `new` は `hyper-rustls` の connector を渡す。
+  - テストは HTTPS ではないローカルのサーバーにつなぐ connector を渡し、送った要求をそのサーバーで確かめる。
+- TLS の証明書は、`webpki-roots` の一覧を使う。
+  - Lambda のイメージの証明書の束に頼らないため。
+- TLS の暗号の実装は、connector を作るときに aws-lc-rs の provider を引数で渡す。
+  - sqlx が rustls の ring も有効にするので、rustls が既定の provider を 1 つに決められないため。
+  - プロセス全体の既定を設定する `install_default` は呼ばない。
+    - 部品の動作を、プロセスで 1 回だけ設定できる全体の状態に頼らせないため。
+
 ### Presentation
 
 - 認証と access log は、全 service の手前の middleware が 1 回ずつ行う。
@@ -363,6 +381,11 @@ pub trait ReviewRepository: Send + Sync {
   - middleware を通らない要求は、handler が拒否する。
 - 呼び出し元の判定は、`application/profile` の use case にする。
   - middleware はそれを呼び、結果を要求に付けて handler に渡す。
+- handler は、呼び出し元から要るものを、`presentation` の `shared` の入口で取り出す。
+  - 使用中のプロフィールが要る RPC は、`acting_profile` を使う。
+  - アカウントは要るがプロフィールは要らない RPC は、`acting_account` を使う。
+    - ログインしていなければ `UNAUTHENTICATED` にし、プロフィールは見ない。
+    - 通知の `GetPushConfig` と `ClaimPushEndpoint` が当たる。
 - use case のエラーを gRPC の status に変えるのは handler だけにする。
   - エラーの種類はすべて列挙し、`_` でまとめない。
 - presenter は、別のドメインの presenter を呼んでよい。
@@ -381,7 +404,7 @@ pub trait ReviewRepository: Send + Sync {
   - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
   - 別のドメインに渡す use case は、構造体の中で `Arc` で持つ。
 - `composition::server` が、依存の順にドメインを組み立て、service を登録する。
-  - 順は identity → media → profile → social → review になる。
+  - 順は identity → media → profile → social → review → notifications になる。
   - `main.rs` に、ドメインの名前を出さないため。
 - 環境変数を読むのは `server` だけにし、他の crate には型付きの値を渡す。
 - AWS の認証情報だけは、AWS SDK が環境変数から自分で読む。
@@ -403,7 +426,7 @@ pub trait ReviewRepository: Send + Sync {
   - 実行ファイルは crate ごとに 1 つにまとめる。
   - `server` の `tests/integration/` だけは、`src` と同じ並びにせず、確かめる対象ごとにファイルを分ける。
     - `server` は組み立てたサーバーを外から確かめ、`src` の `main.rs`・`vars.rs`・`composition` に 1 対 1 で対応しないため。
-    - `startup.rs` と `review.rs` はバイナリを起動して確かめる。
+    - `startup.rs`・`review.rs`・`notifications.rs` はバイナリを起動して確かめる。
       - `review.rs` は、実際の組み立てを通して、クチコミの閲覧・伏せる表示・添付を gRPC 越しに確かめる。
     - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
     - `architecture.rs` は、crate の依存とソースの規則を確かめる。
@@ -416,6 +439,7 @@ pub trait ReviewRepository: Send + Sync {
       - access log の出力先（`AccessLog`・`AccessLogEntry`・`GrpcServer::with_access_log`）と、それを受け取る `Middleware`。
       - 待ち受けの listener（`GrpcServer::serve_on`）。
       - S3 の client（`S3MediaStorage::with_client`）。
+      - Web Push の connector（`WebPushSender::with_connector`）。
   - `testing` は、`application` と `domain` の `src/` の中のテスト（`tests.rs`）からは使わない。
     - `testing` はこの 2 つの crate を使っていて、`src/` の中のテストから使うと、同じ crate が 2 つの別の型として扱われてコンパイルできないため。
     - それ以外の crate の `tests.rs` と、すべての crate の `tests/` からは使える。
@@ -445,8 +469,9 @@ pub trait ReviewRepository: Send + Sync {
 - use case の呼び出しがドメインの単位で循環するときの組み立て方を決めていない。
   - `composition::server` はドメインを依存の順に組み立てて構造体を渡すので、互いの use case を使う 2 つのドメインは、どちらも先に組み立てられないため。
   - クチコミが使うドメインの間では、循環が起きなかったため。
-- 閲覧者がいなくてもよい RPC の handler の入口を決めていない。
-  - media とクチコミの handler は、どれも使用中のプロフィールを要し、ログインなしで呼べる RPC を試せていないため。
+- ログインしていない呼び出し元を受け付ける RPC の handler の入口を決めていない。
+  - アカウントは要るがプロフィールは要らない場合は、Presentation の `acting_account` で決まっている。
+  - identity を移す前に決める。
 - 書き込みの use case が 1 つのエラー型を共有するかを決めていない。
   - クチコミの書き込みの use case 6 つが、`From<WriteFailure>` の同じ変換をそれぞれ書いているため。
   - 作者でないときと対象がないときの、利用者に見せる文言が、クチコミの port のファイル（`review_repository.rs`）にあるため。
