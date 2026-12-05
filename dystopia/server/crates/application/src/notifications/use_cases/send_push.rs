@@ -55,7 +55,7 @@ impl SendPush {
         };
         if let Err(error) = self.send(sender.as_ref(), &input).await {
             // SILENT: A push that cannot be sent must not fail the action that triggered it.
-            eprintln!("notifications SendPush failed: {error}");
+            eprintln!("[Notifications::SendPush] Failed to send a push: {error}");
         }
     }
 
