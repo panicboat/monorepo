@@ -1486,6 +1486,7 @@ dependencies = [
  "tokio",
  "tokio-rustls 0.26.6",
  "tower-service",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -1670,10 +1671,17 @@ dependencies = [
  "application",
  "async-trait",
  "aws-config",
+ "aws-lc-rs",
  "aws-sdk-s3",
  "base64 0.23.1",
+ "bytes",
  "chrono",
  "domain",
+ "http-body-util",
+ "hyper 1.13.0",
+ "hyper-rustls 0.27.10",
+ "hyper-util",
+ "rustls 0.23.46",
  "serde",
  "serde_json",
  "sqlx",
