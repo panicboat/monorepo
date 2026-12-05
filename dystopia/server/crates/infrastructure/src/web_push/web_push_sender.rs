@@ -85,6 +85,14 @@ fn outcome_of(status: StatusCode) -> Result<DeliveryOutcome, String> {
     }
 }
 
+// hyper's own message is only "client error (Connect)", so the causes tell DNS, TLS and refusals apart.
+fn with_causes(error: &(dyn std::error::Error + 'static)) -> String {
+    std::iter::successors(Some(error), |error| error.source())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ")
+}
+
 impl<C> Shared<C>
 where
     C: Connect + Clone + Send + Sync + 'static,
@@ -133,7 +141,7 @@ where
         let response = tokio::time::timeout(TIMEOUT, self.client.request(request))
             .await
             .map_err(|_| "the push service did not answer in time")?
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| with_causes(&error))?;
         outcome_of(response.status())
     }
 }
@@ -167,3 +175,6 @@ where
         self.shared.vapid.public_key().to_string()
     }
 }
+
+#[cfg(test)]
+mod tests;

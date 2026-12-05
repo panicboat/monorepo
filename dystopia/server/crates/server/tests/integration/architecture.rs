@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use regex::Regex;
@@ -274,7 +274,7 @@ fn place(path: &str) -> Option<Placement<'_>> {
         (None, rest)
     };
     let (domain, inside) = rest.split_first()?;
-    if inside.is_empty() {
+    if inside.is_empty() || is_file_module(&components[..components.len() - inside.len()]) {
         return None;
     }
     Some(Placement {
@@ -283,6 +283,20 @@ fn place(path: &str) -> Option<Placement<'_>> {
         domain,
         inside: inside.to_vec(),
     })
+}
+
+// `<name>/` beside `<name>.rs` holds that file's child modules, such as its `tests.rs`, not a domain.
+fn is_file_module(directory: &[&str]) -> bool {
+    workspace_root()
+        .join(format!("{}.rs", directory.join("/")))
+        .is_file()
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("the workspace exists")
 }
 
 fn collect_sources(directory: &Path, root: &Path, sources: &mut Vec<Source>) {
@@ -313,10 +327,7 @@ fn collect_sources(directory: &Path, root: &Path, sources: &mut Vec<Source>) {
 }
 
 fn sources() -> Vec<Source> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("the workspace exists");
+    let root = workspace_root();
     let mut crates: Vec<_> = fs::read_dir(root.join("crates"))
         .expect("the crates are listed")
         .map(|entry| entry.expect("the entry is readable").path())
@@ -473,6 +484,10 @@ fn no_domain_uses_another_domains_ports_or_entities() {
     }
     let shared = "crates/application/src/shared/clock.rs";
     assert!(uses_other_domains(shared, "use crate::profile::ports::X;", &known).is_empty());
+    let file_tests = "crates/infrastructure/src/web_push/web_push_sender/tests.rs";
+    assert!(
+        uses_other_domains(file_tests, "use application::profile::ports::X;", &known).is_empty()
+    );
 }
 
 #[test]
