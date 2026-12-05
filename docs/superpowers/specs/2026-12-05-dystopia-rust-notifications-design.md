@@ -68,6 +68,16 @@ Web Push を送るのは通知を作る側のドメインで、Rust で送る必
   - 「購読が無効」の endpoint は、プロフィールに関係なくすべて消す（仕様のとおり）。
   - 送れなくても、呼んだ操作は失敗させない。
 
+### Account-only RPCs
+
+- `GetPushConfig` と `ClaimPushEndpoint` は、使用中のプロフィールがなくても、ログインしたアカウントなら呼べる（Ruby の `authenticate_account!`）。
+  - アプリを開いた直後や、プロフィールを作る前に呼ばれるため。
+- handler の入口に、アカウントだけを求めるもの（`acting_account`）を足す。
+  - 呼び出し元の判定（middleware）が付けた結果からアカウントだけを取り出し、ログインしていなければ `UNAUTHENTICATED` にする。
+  - プロフィールを求める入口（`acting_profile`）と同じファイルに置く。
+- 土台の設計の「閲覧者がいなくてもよい RPC の入口」のうち、アカウントは要るがプロフィールは要らない場合は、これで決まる。
+  - ログインもしていない呼び出し元を受け付ける場合は、identity を移すときに決める。
+
 ### Settings
 
 - `server` の `Vars` が `VAPID_PRIVATE_KEY` と `VAPID_SUBJECT` を読み、notifications の組み立てに渡す。
