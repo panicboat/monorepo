@@ -3,7 +3,8 @@ use std::sync::Arc;
 use application::media::use_cases::GetMediaFiles;
 use application::profile::ports::ProfileRecord;
 use application::profile::use_cases::{
-    GetVisibleRole, ListLockedProfileIds, ListVisibleProfileIds, SameAccount, SummarizeProfiles,
+    GetVisibleProfile, GetVisibleRole, ListAccountVisibleProfileIds, ListLockedProfileIds,
+    ListVisibleProfileIds, SameAccount, SummarizeProfiles,
 };
 use chrono::{DateTime, TimeZone, Utc};
 use domain::identity::values::AccountId;
@@ -77,6 +78,14 @@ impl Fixture {
 
     pub fn list_visible_profile_ids(&self) -> ListVisibleProfileIds {
         ListVisibleProfileIds::new(self.profiles.clone())
+    }
+
+    pub fn get_visible_profile(&self) -> GetVisibleProfile {
+        GetVisibleProfile::new(self.profiles.clone())
+    }
+
+    pub fn list_account_visible_profile_ids(&self) -> ListAccountVisibleProfileIds {
+        ListAccountVisibleProfileIds::new(self.profiles.clone())
     }
 
     pub fn get_visible_role(&self) -> GetVisibleRole {

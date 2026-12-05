@@ -1,4 +1,4 @@
-use application::profile::ports::{ProfileRecord, ProfileRepository};
+use application::profile::ports::{ProfileRecord, ProfileRepository, VisibleProfileRecord};
 use application::shared::PortError;
 use async_trait::async_trait;
 use domain::identity::values::{AccountId, Role};
@@ -18,6 +18,25 @@ struct ProfileRow {
     is_private: bool,
     role_code: i32,
     industry: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct VisibleProfileRow {
+    id: Uuid,
+    account_id: Uuid,
+    username: Option<String>,
+    display_name: Option<String>,
+}
+
+impl From<VisibleProfileRow> for VisibleProfileRecord {
+    fn from(row: VisibleProfileRow) -> VisibleProfileRecord {
+        VisibleProfileRecord {
+            id: ProfileId::new(row.id),
+            account: AccountId::new(row.account_id),
+            username: row.username,
+            display_name: row.display_name,
+        }
+    }
 }
 
 impl From<ProfileRow> for ProfileRecord {
@@ -58,6 +77,15 @@ const VISIBLE_RECORDS: &str = concat!(
     visible_profiles!(),
     " AND id = ANY($1)"
 );
+
+const VISIBLE_PROFILE: &str = concat!(
+    "SELECT id, account_id, username, display_name ",
+    visible_profiles!(),
+    " AND id = $1"
+);
+
+const VISIBLE_IDS_OF_ACCOUNT: &str =
+    concat!("SELECT id ", visible_profiles!(), " AND account_id = $1");
 
 fn uuids(ids: &[ProfileId]) -> Vec<Uuid> {
     ids.iter().map(ProfileId::as_uuid).collect()
@@ -121,5 +149,29 @@ impl ProfileRepository for PgProfileRepository {
             .await
             .map_err(PortError::new)?;
         Ok(rows.into_iter().map(ProfileRecord::from).collect())
+    }
+
+    async fn visible_profile(
+        &self,
+        profile: ProfileId,
+    ) -> Result<Option<VisibleProfileRecord>, PortError> {
+        let row: Option<VisibleProfileRow> = sqlx::query_as(VISIBLE_PROFILE)
+            .bind(profile.as_uuid())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(PortError::new)?;
+        Ok(row.map(VisibleProfileRecord::from))
+    }
+
+    async fn visible_ids_of_account(
+        &self,
+        account: AccountId,
+    ) -> Result<Vec<ProfileId>, PortError> {
+        let rows: Vec<Uuid> = sqlx::query_scalar(VISIBLE_IDS_OF_ACCOUNT)
+            .bind(account.as_uuid())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(PortError::new)?;
+        Ok(rows.into_iter().map(ProfileId::new).collect())
     }
 }
