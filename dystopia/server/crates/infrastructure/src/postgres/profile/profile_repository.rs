@@ -7,7 +7,7 @@ use domain::profile::values::ProfileId;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::sql::visible_profiles;
+use super::sql::{visible_ids_of_account, visible_profiles};
 
 #[derive(sqlx::FromRow)]
 struct ProfileRow {
@@ -84,8 +84,7 @@ const VISIBLE_PROFILE: &str = concat!(
     " AND id = $1"
 );
 
-const VISIBLE_IDS_OF_ACCOUNT: &str =
-    concat!("SELECT id ", visible_profiles!(), " AND account_id = $1");
+const VISIBLE_IDS_OF_ACCOUNT: &str = visible_ids_of_account!();
 
 fn uuids(ids: &[ProfileId]) -> Vec<Uuid> {
     ids.iter().map(ProfileId::as_uuid).collect()
