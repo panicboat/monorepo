@@ -39,10 +39,11 @@ flowchart LR
   - slice ごとに proto のパッケージを持つ
   - アプリのテーブルは slice ごとの schema に置く
     - feed と discovery はテーブルを持たず、schema も作らない
-- server は media と review の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`）を Rust で提供する。
+- server は media・review・notifications の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService`）を Rust で提供する。
   - frontend の `SERVER_SERVICES` に `media` があるときは、media のアップロード URL と配信 URL を server が発行し、無いときは monolith が発行する。
   - frontend の `SERVER_SERVICES` に `review` があるときは、クチコミの RPC を server が処理し、無いときは monolith が処理する。
-  - server と monolith の media slice・review slice は、同じ `media` と `review` の schema の行を読み書きする。
+  - frontend の `SERVER_SERVICES` に `notifications` があるときは、通知の RPC を server が処理し、無いときは monolith が処理する。
+  - server と monolith の media・review・notifications の slice は、同じ `media`・`review`・`notifications` の schema の行を読み書きする。
   - クチコミが頼る identity・profile・social・media の判定は、server の中の use case として持つ。
 - monolith の post・profile・review の各 slice とアカウントの削除処理は、同じプロセス内で media slice を呼ぶ。
 - slice 間の連携は同じプロセス内の呼び出しで行う。
