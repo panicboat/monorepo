@@ -7,16 +7,23 @@ edition.workspace = true
 application.workspace = true
 async-trait.workspace = true
 aws-config.workspace = true
+aws-lc-rs.workspace = true
 aws-sdk-s3.workspace = true
 base64.workspace = true
+bytes.workspace = true
 chrono.workspace = true
 domain.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+tokio = { workspace = true, features = ["time"] }
 url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 testing.workspace = true
-tokio.workspace = true
