@@ -9,13 +9,14 @@ use application::notifications::ports::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use domain::notifications::policies::PushMessage;
 use hyper_util::client::legacy::connect::HttpConnector;
 use infrastructure::web_push::WebPushSender;
 use serde_json::Value;
 
 use super::support::{AUTH_SECRET, EC_PRIVATE_KEY_PEM, PUBLIC_KEY, UA_PUBLIC};
 
-const PAYLOAD: &str = r#"{"title":"Dystopia","body":"hello"}"#;
+const PAYLOAD: &str = r#"{"title":"Dystopia","body":"hello","url":"/notifications"}"#;
 // The salt, the record size, the key length and the sender key, then the padding delimiter and the tag.
 const ENCRYPTION_OVERHEAD: usize = 16 + 4 + 1 + 65 + 1 + 16;
 
@@ -109,7 +110,11 @@ fn delivery(endpoint: &str) -> PushDelivery {
             p256dh: UA_PUBLIC.to_string(),
             auth: AUTH_SECRET.to_string(),
         },
-        payload: PAYLOAD.to_string(),
+        message: PushMessage {
+            title: "Dystopia".to_string(),
+            body: "hello".to_string(),
+            url: "/notifications".to_string(),
+        },
     }
 }
 

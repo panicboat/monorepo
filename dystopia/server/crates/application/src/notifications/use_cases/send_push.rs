@@ -86,18 +86,18 @@ impl SendPush {
             .subscriptions
             .profile_counts_by_endpoint(&account_profiles, &endpoints)
             .await?;
-        let mut payloads: HashMap<bool, String> = HashMap::new();
+        let mut messages: HashMap<bool, PushMessage> = HashMap::new();
         let deliveries = subscriptions
             .iter()
             .map(|subscription| {
                 let shared_device = counts.get(&subscription.endpoint).copied().unwrap_or(0) > 1;
-                let payload = payloads
+                let message = messages
                     .entry(shared_device)
-                    .or_insert_with(|| payload(input, &actor, &recipient, shared_device))
+                    .or_insert_with(|| build_message(input, &actor, &recipient, shared_device))
                     .clone();
                 PushDelivery {
                     target: target(subscription),
-                    payload,
+                    message,
                 }
             })
             .collect();
@@ -134,13 +134,13 @@ fn push_profile(profile: &VisibleProfile) -> PushProfile {
     }
 }
 
-fn payload(
+fn build_message(
     input: &SendPushInput,
     actor: &VisibleProfile,
     recipient: &VisibleProfile,
     shared_device: bool,
-) -> String {
-    json(&push_message::build(PushMessageInput {
+) -> PushMessage {
+    push_message::build(PushMessageInput {
         kind: input.kind,
         actor: push_profile(actor),
         recipient: push_profile(recipient),
@@ -148,35 +148,5 @@ fn payload(
         post_id: input.post_id.clone(),
         thread_id: input.thread_id.clone(),
         excerpt: input.excerpt.clone(),
-    }))
-}
-
-// Not serde_json: application takes no serialization dependency, so Ruby's JSON.generate escaping is written out.
-fn json(message: &PushMessage) -> String {
-    format!(
-        "{{\"title\":{},\"body\":{},\"url\":{}}}",
-        json_string(&message.title),
-        json_string(&message.body),
-        json_string(&message.url)
-    )
-}
-
-fn json_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for character in value.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control < ' ' => out.push_str(&format!("\\u{:04x}", u32::from(control))),
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
+    })
 }

@@ -10,6 +10,7 @@ use application::notifications::use_cases::{
 };
 use application::profile::ports::ProfileRecord;
 use chrono::{DateTime, Duration, TimeZone, Utc};
+use domain::notifications::policies::PushMessage;
 use domain::notifications::values::{NotificationId, NotificationType};
 use testing::notifications::{
     FakeNotificationRepository, FakePreferenceRepository, FakePushSender,
@@ -111,7 +112,7 @@ impl Fixture {
             .collect()
     }
 
-    pub fn sent(&self) -> Vec<(String, String, Urgency)> {
+    pub fn sent(&self) -> Vec<(String, PushMessage, Urgency)> {
         self.sender
             .sent
             .lock()
@@ -120,7 +121,7 @@ impl Fixture {
             .map(|(delivery, urgency)| {
                 (
                     delivery.target.endpoint.clone(),
-                    delivery.payload.clone(),
+                    delivery.message.clone(),
                     *urgency,
                 )
             })
