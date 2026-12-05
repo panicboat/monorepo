@@ -96,7 +96,7 @@ media の試作（[Dystopia Rust Media Pilot Design](2026-11-28-dystopia-rust-me
 | `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） | `domain`・`application` | 制限しない |
 | `presentation` | gRPC の受け口と応答の組み立て | `domain`・`application` | 制限しない |
 | `server` | 起動、設定、依存の組み立て | `application`・`infrastructure`・`presentation` | 制限しない |
-| `testing` | テスト専用。偽の port と、テスト用の DB の準備 | `domain`・`application` | 制限しない |
+| `testing` | テスト専用。偽の port、テスト用の DB の準備、テスト用の鍵 | `domain`・`application` | 制限しない |
 
 - `presentation` と `infrastructure` は互いを使わない。
 - `testing` は dev-dependencies からだけ使い、本番のバイナリには入らない。
