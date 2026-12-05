@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use application::notifications::ports::Notification;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
@@ -48,6 +49,7 @@ pub struct Cleanup {
     review_ids: Mutex<Vec<Uuid>>,
     block_ids: Mutex<Vec<Uuid>>,
     follow_ids: Mutex<Vec<Uuid>>,
+    notification_profile_ids: Mutex<Vec<Uuid>>,
 }
 
 impl Cleanup {
@@ -71,6 +73,11 @@ impl Cleanup {
     // Deleting a review cascades to its events and their media rows.
     pub fn track_review(&self, id: Uuid) {
         self.review_ids.lock().unwrap().push(id);
+    }
+
+    // Notification rows, preferences and push subscriptions are all found by the profile they belong to.
+    pub fn track_notification_profile(&self, id: Uuid) {
+        self.notification_profile_ids.lock().unwrap().push(id);
     }
 
     pub async fn insert_block(&self, pool: &PgPool, blocker_id: Uuid, blocked_id: Uuid) {
@@ -108,6 +115,35 @@ impl Cleanup {
         .execute(pool)
         .await
         .expect("a follow is inserted");
+    }
+
+    // The columns are the ones Ruby's emit writes, so the actor list holds only the latest actor.
+    pub async fn insert_notification(&self, pool: &PgPool, notification: &Notification) {
+        self.track_notification_profile(notification.recipient.as_uuid());
+        self.track_notification_profile(notification.latest_actor.as_uuid());
+        sqlx::query(
+            "INSERT INTO notifications.notifications \
+             (id, recipient_profile_id, type, target_resource_id, actor_count, \
+              latest_actor_profile_id, actor_profile_ids, latest_event_at, read_at, target_post_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, ARRAY[$6]::uuid[], $7, $8, $9)",
+        )
+        .bind(notification.id.as_uuid())
+        .bind(notification.recipient.as_uuid())
+        .bind(notification.kind.as_str())
+        .bind(
+            Uuid::parse_str(&notification.target_resource_id)
+                .expect("the target resource id is a UUID"),
+        )
+        .bind(notification.actor_count)
+        .bind(notification.latest_actor.as_uuid())
+        .bind(notification.latest_event_at)
+        .bind(notification.read_at)
+        .bind(notification.target_post_id.as_deref().map(|id| {
+            Uuid::parse_str(id).expect("the target post id is a UUID")
+        }))
+        .execute(pool)
+        .await
+        .expect("a notification is inserted");
     }
 
     pub async fn create_profile(&self, pool: &PgPool) -> (Uuid, Uuid) {
@@ -358,6 +394,7 @@ struct TrackedRows {
     review_ids: Vec<Uuid>,
     block_ids: Vec<Uuid>,
     follow_ids: Vec<Uuid>,
+    notification_profile_ids: Vec<Uuid>,
 }
 
 async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
@@ -368,6 +405,7 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         review_ids,
         block_ids,
         follow_ids,
+        notification_profile_ids,
     } = rows;
     let mut connection = PgConnection::connect(&database_url()).await?;
     sqlx::query("DELETE FROM post.posts WHERE id = ANY($1)")
@@ -389,6 +427,21 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         .await?;
     sqlx::query("DELETE FROM social.follows WHERE id = ANY($1)")
         .bind(&follow_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query(
+        "DELETE FROM notifications.notifications \
+         WHERE recipient_profile_id = ANY($1) OR latest_actor_profile_id = ANY($1)",
+    )
+    .bind(&notification_profile_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query("DELETE FROM notifications.preferences WHERE profile_id = ANY($1)")
+        .bind(&notification_profile_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query("DELETE FROM notifications.push_subscriptions WHERE profile_id = ANY($1)")
+        .bind(&notification_profile_ids)
         .execute(&mut connection)
         .await?;
     sqlx::query(
@@ -426,6 +479,9 @@ impl Drop for Cleanup {
             review_ids: std::mem::take(&mut *self.review_ids.lock().unwrap()),
             block_ids: std::mem::take(&mut *self.block_ids.lock().unwrap()),
             follow_ids: std::mem::take(&mut *self.follow_ids.lock().unwrap()),
+            notification_profile_ids: std::mem::take(
+                &mut *self.notification_profile_ids.lock().unwrap(),
+            ),
         };
         // A pool belongs to the test's runtime, so a thread with its own runtime and connection removes the rows.
         let outcome = std::thread::spawn(move || {

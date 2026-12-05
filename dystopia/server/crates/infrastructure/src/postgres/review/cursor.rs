@@ -1,12 +1,11 @@
 use application::shared::Cursor;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD_INDIFFERENT;
-use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use domain::review::entities::Review;
 use domain::review::values::ReviewId;
 use serde::Serialize;
-use serde_json::{Map, Value};
 use uuid::Uuid;
+
+use crate::postgres::shared::cursor::{decode, encode, text, time, timestamp};
 
 pub(super) struct ActivityPosition {
     pub(super) last_activity_at: DateTime<Utc>,
@@ -19,7 +18,6 @@ pub(super) struct OccurredPosition {
     pub(super) id: Uuid,
 }
 
-// Field order is the key order of Ruby's cursors, so a struct is serialized rather than a JSON map, which sorts keys.
 #[derive(Serialize)]
 struct ActivityKeys {
     last_activity_at: String,
@@ -31,15 +29,6 @@ struct OccurredKeys {
     last_occurred_on: String,
     created_at: String,
     id: String,
-}
-
-fn timestamp(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::Micros, true)
-}
-
-fn encode(keys: &impl Serialize) -> Cursor {
-    let json = serde_json::to_vec(keys).expect("string fields always serialize");
-    Cursor::new(URL_SAFE_NO_PAD_INDIFFERENT.encode(json))
 }
 
 pub(super) fn activity_cursor(review: &Review) -> Cursor {
@@ -55,24 +44,6 @@ pub(super) fn occurred_cursor(review: &Review) -> Cursor {
         created_at: timestamp(review.created_at),
         id: review.id.to_string(),
     })
-}
-
-fn decode(cursor: &Cursor) -> Option<Map<String, Value>> {
-    let bytes = URL_SAFE_NO_PAD_INDIFFERENT.decode(cursor.as_str()).ok()?;
-    match serde_json::from_slice(&bytes).ok()? {
-        Value::Object(keys) => Some(keys),
-        _ => None,
-    }
-}
-
-fn text<'a>(keys: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    keys.get(key)?.as_str()
-}
-
-fn time(value: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value)
-        .ok()
-        .map(|time| time.with_timezone(&Utc))
 }
 
 // Lists compare the id against a uuid column, so an id that is not a UUID would be a database error.
