@@ -243,6 +243,34 @@ fn has_no_acting_profile_for_a_profile_without_a_parseable_account() {
 }
 
 #[tokio::test]
+async fn hands_the_account_of_a_caller_without_a_profile() {
+    let fx = Fixture::new();
+    let uppercase = ACCOUNT.to_uppercase();
+
+    let caller = fx.resolve(Some(&uppercase), None).await;
+
+    assert_eq!(caller.profile, None);
+    assert_eq!(caller.acting_account(), Ok(account(ACCOUNT)));
+}
+
+#[test]
+fn has_no_acting_account_without_a_parseable_account() {
+    for account in [None, Some(String::new()), Some("not-a-uuid".to_string())] {
+        let caller = Caller {
+            account: account.clone(),
+            profile: None,
+            profile_denied: false,
+        };
+
+        assert_eq!(
+            caller.acting_account(),
+            Err(CallerError::Unauthenticated),
+            "{account:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn fails_with_the_port_error_when_the_lookup_fails() {
     let fx = Fixture::new();
     fx.profiles.add(account(ACCOUNT), profile(PROFILE));

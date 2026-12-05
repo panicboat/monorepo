@@ -47,6 +47,14 @@ impl Caller {
         }
         Err(CallerError::ProfileRequired)
     }
+
+    // An account that is not a UUID owns no row, so it counts as no account rather than a usable one.
+    pub fn acting_account(&self) -> Result<AccountId, CallerError> {
+        self.account
+            .as_deref()
+            .and_then(AccountId::parse)
+            .ok_or(CallerError::Unauthenticated)
+    }
 }
 
 pub struct ResolveCaller {

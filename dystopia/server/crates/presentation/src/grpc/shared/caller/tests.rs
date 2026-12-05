@@ -282,3 +282,36 @@ fn refuses_a_request_without_a_caller() {
     assert_eq!(status.message(), "Internal error");
     assert_eq!(reason(&status), None);
 }
+
+#[test]
+fn hands_the_account_of_a_caller_without_a_profile_to_the_handler() {
+    let caller = Caller {
+        account: Some(ACCOUNT.to_string()),
+        profile: None,
+        profile_denied: true,
+    };
+
+    assert_eq!(
+        acting_account(&request_with((), caller)).unwrap(),
+        account()
+    );
+}
+
+#[test]
+fn refuses_an_acting_account_without_an_account() {
+    let caller = caller_failing_with(CallerError::Unauthenticated);
+
+    let status = acting_account(&request_with((), caller)).unwrap_err();
+
+    assert_eq!(status.code(), Code::Unauthenticated);
+    assert_eq!(status.message(), "Authentication required");
+    assert!(status.metadata().is_empty());
+}
+
+#[test]
+fn refuses_an_acting_account_without_a_caller() {
+    let status = acting_account(&Request::new(())).unwrap_err();
+
+    assert_eq!(status.code(), Code::Internal);
+    assert_eq!(status.message(), "Internal error");
+}

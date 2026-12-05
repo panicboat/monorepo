@@ -1,5 +1,6 @@
 use application::profile::use_cases::{ActingProfile, Caller, CallerError, ResolveCaller};
 use application::shared::PortError;
+use domain::identity::values::AccountId;
 use tonic::metadata::{MetadataMap, MetadataValue};
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
@@ -28,12 +29,23 @@ pub async fn resolve_caller(
 }
 
 pub fn acting_profile<T>(request: &Request<T>) -> Result<ActingProfile, Status> {
+    resolved_caller(request)?
+        .acting_profile()
+        .map_err(status_of)
+}
+
+pub fn acting_account<T>(request: &Request<T>) -> Result<AccountId, Status> {
+    resolved_caller(request)?
+        .acting_account()
+        .map_err(status_of)
+}
+
+fn resolved_caller<T>(request: &Request<T>) -> Result<&Caller, Status> {
     // Refused, not treated as anonymous: without a resolved caller the service was served outside the middleware.
-    let caller = request
+    request
         .extensions()
         .get::<Caller>()
-        .ok_or_else(|| Status::internal("Internal error"))?;
-    caller.acting_profile().map_err(status_of)
+        .ok_or_else(|| Status::internal("Internal error"))
 }
 
 fn status_of(error: CallerError) -> Status {
