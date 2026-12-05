@@ -139,7 +139,7 @@ start_frontend() {
   (cd "$FRONTEND_DIR" && env -u NODE_OPTIONS pnpm install --frozen-lockfile && env -u NODE_OPTIONS pnpm build)
   (
     cd "$FRONTEND_DIR"
-    export COGNITO_ADAPTER=fake MONOLITH_URL="http://${MONOLITH_ADDRESS}" SERVER_URL="http://${SERVER_ADDRESS}" SERVER_SERVICES="media,review" INSECURE_COOKIES=true
+    export COGNITO_ADAPTER=fake MONOLITH_URL="http://${MONOLITH_ADDRESS}" SERVER_URL="http://${SERVER_ADDRESS}" SERVER_SERVICES="media,review,notifications" INSECURE_COOKIES=true
     exec env -u NODE_OPTIONS pnpm start --port "$FRONTEND_PORT"
   ) >"$STACK_DIR/frontend.log" 2>&1 &
   echo $! >"$STACK_DIR/frontend.pid"

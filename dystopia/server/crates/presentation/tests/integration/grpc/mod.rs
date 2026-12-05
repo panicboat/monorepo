@@ -1,4 +1,5 @@
 mod media;
+mod notifications;
 mod profile;
 mod review;
 mod shared;

@@ -6,6 +6,7 @@ on:
       - 'dystopia/server/**'
       - 'dystopia/monolith/config/db/migrate/**'
       - 'proto/dystopia/media/**'
+      - 'proto/dystopia/notifications/**'
       - 'proto/dystopia/profile/**'
       - 'proto/dystopia/review/**'
       - '.github/workflows/dystopia-server-test.yaml'

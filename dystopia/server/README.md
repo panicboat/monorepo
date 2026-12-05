@@ -2,12 +2,14 @@
 
 ## What
 
-`media.v1.MediaService` と `review.v1.ReviewService` を提供する Rust の gRPC サーバー。
-利用者から見た挙動は monolith の media slice・review slice と同じで、`media` と `review` の schema の表と S3 バケットを共有する。
-`media` と `review` の表には書き込み、`identity`・`profile`・`social`・`post` の表は読むだけ。
+`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService` を提供する Rust の gRPC サーバー。
+利用者から見た挙動は monolith の media・review・notifications の slice と同じで、`media`・`review`・`notifications` の schema の表と S3 バケットを共有する。
+`media`・`review`・`notifications` の表には書き込み、`identity`・`profile`・`social`・`post` の表は読むだけ。
 
-- monolith も media slice と review slice を持つ。
+- monolith も media・review・notifications の slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。
+  - Web Push は monolith の notifications slice が送る。
+    - このサーバーは Web Push を送る use case（`SendPush`）を持つが、どの RPC からも呼ばない。
 - frontend は `SERVER_URL` にこのサーバーの URL を、`SERVER_SERVICES` にこのサーバーへ向ける service をカンマ区切りで指定する。
   - `SERVER_SERVICES` に書いた service の client はこのサーバーに向き、書かない service は monolith に向く。
   - service 名は proto の package 名（`media`・`review` など）。
@@ -17,12 +19,13 @@
 - DB の migration はこのサーバーが持たない。
   - 表は monolith（Hanami）が作る。
 
-機能の仕様は [メディア](../docs/features/media.md) と [クチコミ](../docs/features/reviews.md) にある。
+機能の仕様は [メディア](../docs/features/media.md)・[クチコミ](../docs/features/reviews.md)・[通知](../docs/features/notifications.md) にある。
 
 ## Why
 
-monolith を Rust に移すかを決めるために、media slice と review slice を Rust で作り、Ruby と並べて動かして測る。
-設計と測る項目は [Dystopia Rust Media Pilot Design](../../docs/superpowers/specs/2026-11-28-dystopia-rust-media-pilot-design.md) と [Dystopia Rust Review Design](../../docs/superpowers/specs/2026-12-03-dystopia-rust-review-design.md) にある。
+monolith を Rust に書き直すため、ドメインを順に Rust で作り、Ruby と並べて動かす。
+全体の計画は [Dystopia Rust Rewrite Design](../../docs/superpowers/specs/2026-12-04-dystopia-rust-rewrite-design.md) にある。
+ドメインごとの設計は [Dystopia Rust Media Pilot Design](../../docs/superpowers/specs/2026-11-28-dystopia-rust-media-pilot-design.md)・[Dystopia Rust Review Design](../../docs/superpowers/specs/2026-12-03-dystopia-rust-review-design.md)・[Dystopia Rust Notifications Design](../../docs/superpowers/specs/2026-12-05-dystopia-rust-notifications-design.md) にある。
 
 ## Configuration
 
@@ -37,6 +40,8 @@ monolith を Rust に移すかを決めるために、media slice と review sli
 | `LOCAL_UPLOADS_DIR` | `../monolith/public/uploads` | `local` のとき、ファイルの有無の確認と削除をするディレクトリ。<br>受け取りと配信は monolith が行うため、monolith の `public/uploads` を指す |
 | `MEDIA_BUCKET_NAME` | なし（`s3` のとき必須） | media の S3 バケット名 |
 | `MEDIA_BUCKET_REGION` | `ap-northeast-1` | `s3` のとき、バケットのリージョン |
+| `VAPID_PRIVATE_KEY` | なし | Web Push の VAPID の秘密鍵（P-256 の PEM）。<br>`VAPID_SUBJECT` とどちらかが空（空白だけを含む）なら、何も送らず、`GetPushConfig` が返す公開鍵は空になる。<br>PEM が読めないときは、起動に失敗する |
+| `VAPID_SUBJECT` | なし | VAPID の署名に入れる連絡先 |
 
 - 環境変数を読むのは `crates/server/src/main.rs` だけで、各部品は `Vars` から値を受け取る。
   - テストが環境変数に触らずに済むため。
@@ -55,7 +60,7 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
 |---|---|
 | `domain` | 規則と型 |
 | `application` | use case と、外に求める port |
-| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計） |
+| `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計・Web Push） |
 | `presentation` | gRPC の受け口、応答の組み立て、middleware、生成した stub |
 | `server` | 起動、設定、依存の組み立て（バイナリ `dystopia-server`） |
 | `testing` | 偽の port と、テスト用の DB の準備 |
@@ -76,8 +81,9 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
   - `domain` は `entities`（集約）・`values`（値だけの型）・`policies`（複数の集約にまたがる規則）。
   - `application` は `use_cases`・`ports`。
   - `presentation` は、入口の種類（`grpc`）の中のドメインに `handlers`（1 ファイルに 1 つの service）・`presenters`（応答の message への変換）。
-- `infrastructure` は技術の名前（`postgres`・`s3`・`local`・`system`）で分け、その中をドメインで分ける。
+- `infrastructure` は技術の名前（`postgres`・`s3`・`local`・`system`・`web_push`）で分け、その中をドメインで分ける。
   - DB への接続（`postgres/connect.rs`）と時計（`system/clock.rs`）は、技術のディレクトリの直下に置く。
+  - Web Push の暗号化・署名・送信も、ドメインで分けずに `web_push` の直下に置く。
 - 1 ファイルには公開する主な型を 1 つだけ置き、`mod.rs` から re-export して `domain::media::values::MediaKey` の形で使う。
 - 複数のドメインが使うものも、持ち主のドメインに置く。
   - `AccountId` は `identity`、`ProfileId` は `profile` の `values` にある。
@@ -94,7 +100,7 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
   - クチコミの presenter は、profile の `ProfileSummaryPresenter` を呼ぶ。
 - `composition` のドメインごとのファイルは、そのドメインの use case をまとめた構造体を返す。
   - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
-  - `composition::server` が、identity → media → profile → social → review の順に組み立て、service を登録する。
+  - `composition::server` が、identity → media → profile → social → review → notifications の順に組み立て、service を登録する。
 
 ```mermaid
 flowchart LR
@@ -104,6 +110,7 @@ flowchart LR
   review --> media
   social --> profile
   profile --> media
+  notifications --> profile
 ```
 
 - 矢印は、use case を呼ぶ向きを表す。
@@ -226,7 +233,7 @@ monolith の migration を済ませた `monolith_test` に接続するので、�
 接続先は `TEST_DATABASE_URL` で変えられる。
 
 proto から Rust のコードを生成するには、`bin/codegen` を実行する。
-`proto/dystopia` の media・review・profile から `crates/presentation/src/grpc/stub` に出力する。
+`proto/dystopia` の media・review・profile・notifications から `crates/presentation/src/grpc/stub` に出力する。
 buf が必要で、生成したコードは commit する。
 
 ```bash
@@ -238,7 +245,7 @@ buf が必要で、生成したコードは commit する。
 
 - 各 crate の `tests/integration/` に、`src` と同じ並びで置く。
   - `server` の `tests/integration/` は、`src` と同じ並びにせず、確かめる対象ごとのファイルにする。
-    - `startup.rs` と `review.rs` はバイナリを起動して確かめる。
+    - `startup.rs`・`review.rs`・`notifications.rs` はバイナリを起動して確かめる。
     - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
     - `architecture.rs` は、crate の依存とソースの規則を確かめる。
     - `support.rs` は、バイナリを起動する部品を持つ。

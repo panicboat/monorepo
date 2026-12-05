@@ -51,3 +51,20 @@ fn refuses_a_value_that_does_not_parse() {
         "KEY must be a socket address, got `nope`"
     );
 }
+
+#[test]
+fn reads_an_optional_value_as_unset_when_absent_or_empty() {
+    assert_eq!(vars(&[]).optional("KEY"), None);
+    assert_eq!(vars(&[("KEY", "")]).optional("KEY"), None);
+    assert_eq!(vars(&[("KEY", "a")]).optional("KEY"), Some("a".to_string()));
+}
+
+#[test]
+fn leaves_the_value_of_an_invalid_secret_out_of_the_message() {
+    let error = VarError::InvalidSecret {
+        key: "KEY",
+        expected: "a key",
+    };
+
+    assert_eq!(error.to_string(), "KEY must be a key");
+}
