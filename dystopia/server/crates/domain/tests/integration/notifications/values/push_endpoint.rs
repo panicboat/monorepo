@@ -98,6 +98,20 @@ fn rejects_ambiguous_authorities() {
 }
 
 #[test]
+fn rejects_hosts_outside_letters_digits_dots_and_hyphens() {
+    for endpoint in [
+        "https://evil.example\\.push.apple.com/x",
+        "https://a b.push.apple.com/x",
+        "https://a\u{e9}.push.apple.com/x",
+        "https://evil.example%2f.push.apple.com/x",
+        "https://a!.push.apple.com/x",
+        "https://a_b.push.apple.com/x",
+    ] {
+        assert!(!accepted(endpoint), "{endpoint:?}");
+    }
+}
+
+#[test]
 fn limits_the_endpoint_to_2048_characters() {
     let prefix = "https://fcm.googleapis.com/";
     let at_limit = format!("{prefix}{}", "a".repeat(2048 - prefix.len()));
