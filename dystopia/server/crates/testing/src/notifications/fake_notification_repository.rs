@@ -8,7 +8,6 @@ use chrono::{DateTime, SubsecRound, Utc};
 use domain::notifications::values::NotificationId;
 use domain::profile::values::ProfileId;
 
-// The cursor is the notification id, so a page resumes after the row it names and an unknown cursor reads from the top.
 #[derive(Default)]
 pub struct FakeNotificationRepository {
     rows: Mutex<Vec<Notification>>,

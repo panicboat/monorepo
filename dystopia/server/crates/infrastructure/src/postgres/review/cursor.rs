@@ -5,7 +5,7 @@ use domain::review::values::ReviewId;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::postgres::shared::cursor::{decode, encode, text, time, timestamp};
+use crate::postgres::cursor::{decode, encode, text, time, timestamp};
 
 pub(super) struct ActivityPosition {
     pub(super) last_activity_at: DateTime<Utc>,

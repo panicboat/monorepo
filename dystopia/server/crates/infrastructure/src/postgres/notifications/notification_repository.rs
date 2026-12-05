@@ -8,7 +8,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::postgres::shared::cursor::{decode, encode, text, time, timestamp};
+use crate::postgres::cursor::{decode, encode, text, time, timestamp};
 
 #[derive(sqlx::FromRow)]
 struct NotificationRow {

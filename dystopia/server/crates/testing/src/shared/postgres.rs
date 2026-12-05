@@ -75,7 +75,6 @@ impl Cleanup {
         self.review_ids.lock().unwrap().push(id);
     }
 
-    // Notification rows, preferences and push subscriptions are all found by the profile they belong to.
     pub fn track_notification_profile(&self, id: Uuid) {
         self.notification_profile_ids.lock().unwrap().push(id);
     }
@@ -117,7 +116,6 @@ impl Cleanup {
         .expect("a follow is inserted");
     }
 
-    // The columns are the ones Ruby's emit writes, so the actor list holds only the latest actor.
     pub async fn insert_notification(&self, pool: &PgPool, notification: &Notification) {
         self.track_notification_profile(notification.recipient.as_uuid());
         self.track_notification_profile(notification.latest_actor.as_uuid());
