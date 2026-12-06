@@ -63,7 +63,7 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
 | `infrastructure` | port の実装（Postgres・S3・ローカルのファイル・システムの時計・Web Push） |
 | `presentation` | gRPC の受け口、応答の組み立て、middleware、生成した stub |
 | `server` | 起動、設定、依存の組み立て（バイナリ `dystopia-server`） |
-| `testing` | 偽の port と、テスト用の DB の準備 |
+| `testing` | 偽の port、テスト用の DB の準備、テスト用の鍵 |
 
 ファイルの置き場所は、種類ごとに次のとおり。
 
@@ -252,6 +252,8 @@ buf が必要で、生成したコードは commit する。
 - 外から見えないものを使うテストだけ、`<ファイル名>/tests.rs` に置く。
   - `caller.rs` のテストは `caller/tests.rs` に置き、`caller.rs` に残すのは `#[cfg(test)]` と `mod tests;` だけにする。
   - テストのためだけに公開しない。
-- 偽の port と DB の準備は `testing` に、ドメインごとのディレクトリに分けて置く。
+- 偽の port・DB の準備・テスト用の鍵は `testing` に、ドメインごとのディレクトリに分けて置く。
   - DB の準備と固定した時計は `testing` の `shared` に置く。
+  - Web Push のテスト用の鍵は `testing` の `notifications` に置く。
+    - `infrastructure` の `tests.rs` と `tests/` の両方が使うため。
   - `application` と `domain` の `tests.rs` からは使えず、他の crate の `tests.rs` と、すべての crate の `tests/` から使える。

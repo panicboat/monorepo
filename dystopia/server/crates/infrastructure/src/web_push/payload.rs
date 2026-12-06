@@ -17,3 +17,6 @@ pub fn serialize(message: &PushMessage) -> String {
     })
     .expect("string fields always serialize")
 }
+
+#[cfg(test)]
+mod tests;

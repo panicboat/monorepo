@@ -1,6 +1,6 @@
-pub mod encryption;
-pub mod payload;
-pub mod vapid;
+mod encryption;
+mod payload;
+mod vapid;
 mod web_push_sender;
 
 pub use vapid::VapidKeyError;
