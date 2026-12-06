@@ -1,5 +1,6 @@
 mod identity;
 mod media;
+mod notifications;
 mod profile;
 mod review;
 mod social;
@@ -15,8 +16,10 @@ pub async fn server(vars: &Vars, pool: &PgPool) -> Result<GrpcServer, VarError> 
     let profile = profile::use_cases(pool, &media);
     let social = social::use_cases(pool, &profile);
     let review = review::use_cases(pool, &identity, &media, &profile, &social);
+    let notifications = notifications::use_cases(vars, pool, &profile)?;
     let mut server = GrpcServer::new(profile.resolve_caller.clone());
     server.add(media::service(media));
     server.add(review::service(review));
+    server.add(notifications::service(notifications));
     Ok(server)
 }

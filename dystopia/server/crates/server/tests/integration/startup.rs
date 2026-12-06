@@ -47,6 +47,29 @@ fn refuses_to_serve_with_an_invalid_setting() {
 }
 
 #[test]
+fn startup_fails_on_an_unreadable_vapid_key() {
+    let output = server()
+        .env("SERVER_BIND_ADDRESS", "127.0.0.1:0")
+        .env("DATABASE_URL", database_url())
+        .env(
+            "VAPID_PRIVATE_KEY",
+            "-----BEGIN EC PRIVATE KEY-----\nsecret-vapid-body\n-----END EC PRIVATE KEY-----\n",
+        )
+        .env("VAPID_SUBJECT", "https://dystopia.test")
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("invalid configuration: VAPID_PRIVATE_KEY must be a P-256 private key PEM"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("secret-vapid-body"), "{stderr}");
+    assert!(!stderr.contains("serving on"), "{stderr}");
+}
+
+#[test]
 fn does_not_print_the_password_when_the_database_refuses_the_connection() {
     let mut url = url::Url::parse(&database_url()).unwrap();
     url.set_password(Some("secret-token")).unwrap();

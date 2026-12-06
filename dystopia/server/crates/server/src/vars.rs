@@ -10,6 +10,12 @@ pub enum VarError {
         expected: &'static str,
         value: String,
     },
+    // The value is left out of the message because it is a secret.
+    #[error("{key} must be {expected}")]
+    InvalidSecret {
+        key: &'static str,
+        expected: &'static str,
+    },
 }
 
 type Lookup = dyn Fn(&str) -> Option<String>;
@@ -46,7 +52,7 @@ impl Vars {
     }
 
     // Empty values count as unset so that `KEY=` falls back to the default instead of failing later.
-    fn optional(&self, key: &str) -> Option<String> {
+    pub fn optional(&self, key: &str) -> Option<String> {
         (self.get)(key).filter(|value| !value.is_empty())
     }
 }
