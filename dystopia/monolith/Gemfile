@@ -33,7 +33,7 @@ gem "dotenv"
 group :development do
   gem "hanami-webconsole", "~> 3.0", ">= 3.0.1"
   # Pin grpc-tools because descriptor annotations vary by version and Ruby 4.0 needs a recent release.
-  gem "grpc-tools", "1.85.4"
+  gem "grpc-tools", "1.86.0"
 end
 
 group :development, :test do
