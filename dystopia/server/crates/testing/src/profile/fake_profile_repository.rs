@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use application::profile::ports::{ProfileRecord, ProfileRepository};
+use application::profile::ports::{ProfileRecord, ProfileRepository, VisibleProfileRecord};
 use application::shared::PortError;
 use async_trait::async_trait;
 use domain::identity::values::{AccountId, Role};
@@ -102,5 +102,39 @@ impl ProfileRepository for FakeProfileRepository {
 
     async fn visible_records(&self, ids: &[ProfileId]) -> Result<Vec<ProfileRecord>, PortError> {
         self.visible_records_of(ids, |_| true)
+    }
+
+    async fn visible_profile(
+        &self,
+        profile: ProfileId,
+    ) -> Result<Option<VisibleProfileRecord>, PortError> {
+        self.check_connection()?;
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|row| row.visible && row.record.id == profile)
+            .map(|row| VisibleProfileRecord {
+                id: row.record.id,
+                account: row.account,
+                username: row.record.username.clone(),
+                display_name: row.record.display_name.clone(),
+            }))
+    }
+
+    async fn visible_ids_of_account(
+        &self,
+        account: AccountId,
+    ) -> Result<Vec<ProfileId>, PortError> {
+        self.check_connection()?;
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|row| row.visible && row.account == account)
+            .map(|row| row.record.id)
+            .collect())
     }
 }

@@ -6,13 +6,9 @@ use domain::profile::values::ProfileId;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::sql::visible_profiles;
+use super::sql::{visible_ids_of_account, visible_profiles};
 
-const VISIBLE_IDS_BY_ACCOUNT: &str = concat!(
-    "SELECT id ",
-    visible_profiles!(),
-    " AND account_id = $1 LIMIT $2"
-);
+const VISIBLE_IDS_BY_ACCOUNT: &str = concat!(visible_ids_of_account!(), " LIMIT $2");
 
 const VISIBLE_ACCOUNT_BY_ID: &str =
     concat!("SELECT account_id ", visible_profiles!(), " AND id = $1");
