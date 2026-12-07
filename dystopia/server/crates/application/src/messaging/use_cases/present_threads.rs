@@ -49,6 +49,12 @@ impl PresentThreads {
         Ok(views)
     }
 
+    pub async fn one(&self, thread: Thread, viewer: ProfileId) -> Result<ThreadView, PortError> {
+        let counterpart = thread.counterpart_of(viewer);
+        let summaries = self.summarize.call(counterpart.as_slice()).await?;
+        self.view(thread, viewer, &summaries).await
+    }
+
     async fn view(
         &self,
         thread: Thread,
