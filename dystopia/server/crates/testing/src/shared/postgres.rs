@@ -1,6 +1,10 @@
 use std::sync::Mutex;
 
+use application::messaging::ports::{Message, Thread};
 use application::notifications::ports::Notification;
+use chrono::{DateTime, Utc};
+use domain::messaging::values::{MessageId, ThreadId};
+use domain::profile::values::ProfileId;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
@@ -50,6 +54,8 @@ pub struct Cleanup {
     block_ids: Mutex<Vec<Uuid>>,
     follow_ids: Mutex<Vec<Uuid>>,
     notification_profile_ids: Mutex<Vec<Uuid>>,
+    messaging_profile_ids: Mutex<Vec<Uuid>>,
+    messaging_thread_ids: Mutex<Vec<Uuid>>,
 }
 
 impl Cleanup {
@@ -77,6 +83,74 @@ impl Cleanup {
 
     pub fn track_notification_profile(&self, id: Uuid) {
         self.notification_profile_ids.lock().unwrap().push(id);
+    }
+
+    pub fn track_messaging_profile(&self, id: Uuid) {
+        self.messaging_profile_ids.lock().unwrap().push(id);
+    }
+
+    pub async fn insert_thread(&self, pool: &PgPool, thread: &Thread) {
+        self.messaging_thread_ids
+            .lock()
+            .unwrap()
+            .push(thread.id.as_uuid());
+        sqlx::query(
+            "INSERT INTO messaging.threads (id, profile_a, profile_b, last_message_at, created_at) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(thread.id.as_uuid())
+        .bind(thread.profile_a.map(|profile| profile.as_uuid()))
+        .bind(thread.profile_b.map(|profile| profile.as_uuid()))
+        .bind(thread.last_message_at)
+        .bind(thread.created_at)
+        .execute(pool)
+        .await
+        .expect("a thread is inserted");
+    }
+
+    pub async fn insert_message(&self, pool: &PgPool, message: &Message) {
+        self.messaging_thread_ids
+            .lock()
+            .unwrap()
+            .push(message.thread_id.as_uuid());
+        sqlx::query(
+            "INSERT INTO messaging.messages (id, thread_id, sender_profile_id, content, created_at) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(message.id.as_uuid())
+        .bind(message.thread_id.as_uuid())
+        .bind(message.sender.map(|profile| profile.as_uuid()))
+        .bind(&message.content)
+        .bind(message.created_at)
+        .execute(pool)
+        .await
+        .expect("a message is inserted");
+    }
+
+    pub async fn insert_read_state(
+        &self,
+        pool: &PgPool,
+        thread: ThreadId,
+        profile: ProfileId,
+        last_read: Option<MessageId>,
+        updated_at: DateTime<Utc>,
+    ) {
+        self.track_messaging_profile(profile.as_uuid());
+        self.messaging_thread_ids
+            .lock()
+            .unwrap()
+            .push(thread.as_uuid());
+        sqlx::query(
+            "INSERT INTO messaging.read_states (thread_id, profile_id, last_read_message_id, updated_at) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(thread.as_uuid())
+        .bind(profile.as_uuid())
+        .bind(last_read.map(|message| message.as_uuid()))
+        .bind(updated_at)
+        .execute(pool)
+        .await
+        .expect("a read state is inserted");
     }
 
     pub async fn insert_block(&self, pool: &PgPool, blocker_id: Uuid, blocked_id: Uuid) {
@@ -393,6 +467,8 @@ struct TrackedRows {
     block_ids: Vec<Uuid>,
     follow_ids: Vec<Uuid>,
     notification_profile_ids: Vec<Uuid>,
+    messaging_profile_ids: Vec<Uuid>,
+    messaging_thread_ids: Vec<Uuid>,
 }
 
 async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
@@ -404,6 +480,8 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         block_ids,
         follow_ids,
         notification_profile_ids,
+        messaging_profile_ids,
+        messaging_thread_ids,
     } = rows;
     let mut connection = PgConnection::connect(&database_url()).await?;
     sqlx::query("DELETE FROM post.posts WHERE id = ANY($1)")
@@ -443,6 +521,29 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         .execute(&mut connection)
         .await?;
     sqlx::query(
+        "DELETE FROM messaging.messages WHERE thread_id = ANY($2) OR thread_id IN \
+         (SELECT id FROM messaging.threads WHERE profile_a = ANY($1) OR profile_b = ANY($1))",
+    )
+    .bind(&messaging_profile_ids)
+    .bind(&messaging_thread_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM messaging.read_states WHERE profile_id = ANY($1) OR thread_id = ANY($2) OR \
+         thread_id IN (SELECT id FROM messaging.threads WHERE profile_a = ANY($1) OR profile_b = ANY($1))",
+    )
+    .bind(&messaging_profile_ids)
+    .bind(&messaging_thread_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM messaging.threads WHERE profile_a = ANY($1) OR profile_b = ANY($1) OR id = ANY($2)",
+    )
+    .bind(&messaging_profile_ids)
+    .bind(&messaging_thread_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query(
         "DELETE FROM media.files WHERE id = ANY($1) OR owner_account_id = ANY($2) \
          OR uploader_profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($2))",
     )
@@ -480,6 +581,8 @@ impl Drop for Cleanup {
             notification_profile_ids: std::mem::take(
                 &mut *self.notification_profile_ids.lock().unwrap(),
             ),
+            messaging_profile_ids: std::mem::take(&mut *self.messaging_profile_ids.lock().unwrap()),
+            messaging_thread_ids: std::mem::take(&mut *self.messaging_thread_ids.lock().unwrap()),
         };
         // A pool belongs to the test's runtime, so a thread with its own runtime and connection removes the rows.
         let outcome = std::thread::spawn(move || {
