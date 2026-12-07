@@ -73,7 +73,13 @@ impl GetThread {
         if !thread.includes(viewer) {
             return Err(GetThreadError::Forbidden);
         }
-        let view = self.present.one(viewer, thread).await?;
+        let view = self
+            .present
+            .call(vec![thread], viewer)
+            .await?
+            .into_iter()
+            .next()
+            .expect("one thread is presented as one view");
         let send_restriction = match &view.counterpart {
             None => Some(ThreadSendRestriction::CounterpartUnavailable),
             Some(counterpart) => self

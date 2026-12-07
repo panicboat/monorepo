@@ -70,7 +70,7 @@ impl ListThreads {
             |rows| async move { Ok::<_, PortError>(rows) },
         )
         .await?;
-        let threads = self.present.many(viewer, page.items).await?;
+        let threads = self.present.call(page.items, viewer).await?;
         let total_unread_count = self.total_unread.call(viewer).await?;
         Ok(ThreadPage {
             threads,

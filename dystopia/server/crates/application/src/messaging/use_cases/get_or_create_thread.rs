@@ -80,6 +80,13 @@ impl GetOrCreateThread {
             .messages
             .upsert_thread(ThreadPair::new(viewer, recipient), self.clock.now())
             .await?;
-        Ok(self.present.one(viewer, thread).await?)
+        let view = self
+            .present
+            .call(vec![thread], viewer)
+            .await?
+            .into_iter()
+            .next()
+            .expect("one thread is presented as one view");
+        Ok(view)
     }
 }

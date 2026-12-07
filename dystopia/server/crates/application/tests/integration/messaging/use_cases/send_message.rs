@@ -121,6 +121,22 @@ async fn send_message_keeps_the_message_when_the_push_lookup_fails() {
 }
 
 #[tokio::test]
+async fn send_message_does_not_push_when_the_message_cannot_be_stored() {
+    let fx = Fixture::populated();
+    fx.subscribe(GUEST_ACCOUNT, GUEST, "phone").await;
+    fx.messaging.insert_erroring.store(true, Ordering::SeqCst);
+
+    let error = fx
+        .send_message()
+        .call(to(CAST, GUEST, "hi"))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, SendMessageError::Port(_)));
+    assert!(fx.sent().is_empty());
+}
+
+#[tokio::test]
 async fn send_message_checks_in_ruby_order() {
     let fx = Fixture::populated();
     fx.hide_profile(OTHER);
@@ -184,7 +200,7 @@ async fn send_message_checks_self_before_whether_the_recipient_is_visible() {
 }
 
 #[tokio::test]
-async fn send_message_errors_read_like_the_ruby_messages() {
+async fn send_message_error_messages_match_the_grpc_contract() {
     let fx = Fixture::populated();
     fx.blocks.add(profile(GUEST), profile(CAST));
     let thread = fx.seed_thread(CAST, OUTSIDER);

@@ -61,6 +61,7 @@ impl State {
 pub struct FakeMessagingRepository {
     state: Mutex<State>,
     pub erroring: AtomicBool,
+    pub insert_erroring: AtomicBool,
 }
 
 impl FakeMessagingRepository {
@@ -220,6 +221,9 @@ impl MessagingRepository for FakeMessagingRepository {
         now: DateTime<Utc>,
     ) -> Result<Message, PortError> {
         self.fail_if_erroring()?;
+        if self.insert_erroring.load(Ordering::SeqCst) {
+            return Err(PortError::new("the connection closed"));
+        }
         let stored = message_as_stored(Message {
             id: MessageId::generate(),
             thread_id: thread,

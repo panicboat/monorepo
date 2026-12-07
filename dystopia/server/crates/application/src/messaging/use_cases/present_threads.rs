@@ -32,10 +32,10 @@ impl PresentThreads {
         }
     }
 
-    pub async fn many(
+    pub async fn call(
         &self,
-        viewer: ProfileId,
         threads: Vec<Thread>,
+        viewer: ProfileId,
     ) -> Result<Vec<ThreadView>, PortError> {
         let counterparts: Vec<ProfileId> = threads
             .iter()
@@ -44,21 +44,15 @@ impl PresentThreads {
         let summaries = self.summarize.call(&counterparts).await?;
         let mut views = Vec::with_capacity(threads.len());
         for thread in threads {
-            views.push(self.view(viewer, thread, &summaries).await?);
+            views.push(self.view(thread, viewer, &summaries).await?);
         }
         Ok(views)
     }
 
-    pub async fn one(&self, viewer: ProfileId, thread: Thread) -> Result<ThreadView, PortError> {
-        let counterpart = thread.counterpart_of(viewer);
-        let summaries = self.summarize.call(counterpart.as_slice()).await?;
-        self.view(viewer, thread, &summaries).await
-    }
-
     async fn view(
         &self,
-        viewer: ProfileId,
         thread: Thread,
+        viewer: ProfileId,
         summaries: &HashMap<ProfileId, ProfileSummary>,
     ) -> Result<ThreadView, PortError> {
         let counterpart_id = thread.counterpart_of(viewer);
