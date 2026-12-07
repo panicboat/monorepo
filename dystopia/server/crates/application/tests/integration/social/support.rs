@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use application::profile::use_cases::{ListLockedProfileIds, ListVisibleProfileIds};
 use application::social::use_cases::{
-    ListBlockedProfileIds, ListLockPassableProfileIds, ListReachableProfileIds,
+    FollowsApproved, ListBlockedProfileIds, ListLockPassableProfileIds, ListReachableProfileIds,
 };
 use testing::profile::FakeProfileRepository;
 use testing::social::{FakeBlockRepository, FakeFollowRepository};
@@ -31,6 +31,10 @@ impl Fixture {
             blocks: Arc::new(FakeBlockRepository::new()),
             follows: Arc::new(FakeFollowRepository::new()),
         }
+    }
+
+    pub fn follows_approved(&self) -> FollowsApproved {
+        FollowsApproved::new(self.follows.clone())
     }
 
     pub fn list_blocked_profile_ids(&self) -> ListBlockedProfileIds {

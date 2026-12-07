@@ -15,6 +15,23 @@ pub struct Thread {
     pub created_at: DateTime<Utc>,
 }
 
+impl Thread {
+    pub fn includes(&self, profile: ProfileId) -> bool {
+        self.profile_a == Some(profile) || self.profile_b == Some(profile)
+    }
+
+    // None for a profile outside the thread as well as for a purged counterpart, so check `includes` first.
+    pub fn counterpart_of(&self, viewer: ProfileId) -> Option<ProfileId> {
+        if self.profile_a == Some(viewer) {
+            self.profile_b
+        } else if self.profile_b == Some(viewer) {
+            self.profile_a
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub id: MessageId,
