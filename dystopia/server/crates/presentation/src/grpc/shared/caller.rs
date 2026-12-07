@@ -1,14 +1,15 @@
 use application::profile::use_cases::{ActingProfile, Caller, CallerError, ResolveCaller};
 use application::shared::PortError;
 use domain::identity::values::AccountId;
-use tonic::metadata::{MetadataMap, MetadataValue};
+use tonic::metadata::MetadataMap;
 use tonic::{Code, Request, Status};
 use uuid::Uuid;
+
+use super::status::status_with_reason;
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
 const USER_ID_HEADER: &str = "x-user-id";
 const PROFILE_ID_HEADER: &str = "x-profile-id";
-const ERROR_REASON_KEY: &str = "error-reason";
 const PROFILE_REQUIRED_REASON: &str = "profile_required";
 const PROFILE_NOT_PERMITTED_REASON: &str = "profile_not_permitted";
 
@@ -62,12 +63,6 @@ fn status_of(error: CallerError) -> Status {
             PROFILE_REQUIRED_REASON,
         ),
     }
-}
-
-fn status_with_reason(code: Code, message: &str, reason: &'static str) -> Status {
-    let mut metadata = MetadataMap::new();
-    metadata.insert(ERROR_REASON_KEY, MetadataValue::from_static(reason));
-    Status::with_metadata(code, message, metadata)
 }
 
 // Lossy so an unreadable value still counts as present and cannot fall back to the account's only profile.

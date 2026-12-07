@@ -3,8 +3,8 @@ use std::sync::Arc;
 use application::notifications::ports::PushSender;
 use application::notifications::use_cases::{
     ClaimPushEndpoint, GetPreferences, GetPushConfig, GetPushSubscriptionStatus, GetUnreadCount,
-    ListNotifications, MarkAllRead, MarkRead, RegisterPushSubscription, UnregisterPushSubscription,
-    UpdatePreferences,
+    ListNotifications, MarkAllRead, MarkRead, RegisterPushSubscription, SendPush,
+    UnregisterPushSubscription, UpdatePreferences,
 };
 use infrastructure::postgres::notifications::{
     PgNotificationRepository, PgPreferenceRepository, PgPushSubscriptionRepository,
@@ -30,6 +30,7 @@ pub struct NotificationsUseCases {
     pub unregister_push_subscription: UnregisterPushSubscription,
     pub get_push_subscription_status: GetPushSubscriptionStatus,
     pub claim_push_endpoint: ClaimPushEndpoint,
+    pub send_push: Arc<SendPush>,
 }
 
 pub fn use_cases(
@@ -45,6 +46,13 @@ pub fn use_cases(
     let unread = Arc::new(GetUnreadCount::new(
         notifications.clone(),
         profile.list_visible_profile_ids.clone(),
+    ));
+    let send_push = Arc::new(SendPush::new(
+        sender.clone(),
+        Arc::new(GetPreferences::new(preferences.clone())),
+        profile.get_visible_profile.clone(),
+        profile.list_account_visible_profile_ids.clone(),
+        subscriptions.clone(),
     ));
     Ok(NotificationsUseCases {
         list_notifications: ListNotifications::new(
@@ -63,6 +71,7 @@ pub fn use_cases(
         unregister_push_subscription: UnregisterPushSubscription::new(subscriptions.clone()),
         get_push_subscription_status: GetPushSubscriptionStatus::new(subscriptions.clone()),
         claim_push_endpoint: ClaimPushEndpoint::new(subscriptions),
+        send_push,
     })
 }
 
