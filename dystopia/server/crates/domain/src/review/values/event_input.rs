@@ -6,6 +6,7 @@ use regex::Regex;
 
 use crate::media::values::{MediaId, MediaKind};
 use crate::review::values::{EventMedia, ReviewRejection, Stage};
+use crate::shared::text;
 
 const MAX_NOTE_LENGTH: usize = 500;
 const MAX_MEDIA_COUNT: usize = 4;
@@ -62,7 +63,7 @@ impl EventInput {
         if raw.note.chars().count() > MAX_NOTE_LENGTH {
             return Err(ReviewRejection::NoteTooLong);
         }
-        let blank_note = raw.note.chars().all(char::is_whitespace);
+        let blank_note = text::is_blank(&raw.note);
         if blank_note
             && stage
                 .note_required_outcomes()
