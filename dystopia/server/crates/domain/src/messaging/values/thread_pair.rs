@@ -29,14 +29,4 @@ impl ThreadPair {
     pub fn profile_b(&self) -> ProfileId {
         self.profile_b
     }
-
-    pub fn counterpart_of(&self, viewer: ProfileId) -> Option<ProfileId> {
-        if viewer == self.profile_a {
-            Some(self.profile_b)
-        } else if viewer == self.profile_b {
-            Some(self.profile_a)
-        } else {
-            None
-        }
-    }
 }

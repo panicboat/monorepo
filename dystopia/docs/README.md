@@ -47,6 +47,7 @@ flowchart LR
   - frontend の `SERVER_SERVICES` に `messaging` があるときは、メッセージの RPC を server が処理し、無いときは monolith が処理する。
   - server と monolith の media・review・notifications・messaging の slice は、同じ `media`・`review`・`notifications`・`messaging` の schema の行を読み書きする。
   - クチコミが頼る identity・profile・social・media の判定は、server の中の use case として持つ。
+  - メッセージが頼る profile・social の判定と Web Push の送信は、server の中の use case として持つ。
 - monolith の post・profile・review の各 slice とアカウントの削除処理は、同じプロセス内で media slice を呼ぶ。
 - slice 間の連携は同じプロセス内の呼び出しで行う。
   - 呼び出し先は相手 slice の use case または repository。
