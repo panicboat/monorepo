@@ -15,3 +15,19 @@ fn answers_internal_without_the_error() {
     assert_eq!(status.code(), tonic::Code::Internal);
     assert_eq!(status.message(), "Internal error");
 }
+
+#[test]
+fn carries_the_error_reason_in_the_metadata() {
+    let status = status_with_reason(
+        tonic::Code::FailedPrecondition,
+        "follow required",
+        "follow_required",
+    );
+
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition);
+    assert_eq!(status.message(), "follow required");
+    assert_eq!(
+        status.metadata().get("error-reason").unwrap(),
+        "follow_required"
+    );
+}

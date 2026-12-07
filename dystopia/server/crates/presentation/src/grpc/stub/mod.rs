@@ -4,6 +4,12 @@ pub mod media {
         include!("media.v1.tonic.rs");
     }
 }
+pub mod messaging {
+    pub mod v1 {
+        include!("messaging.v1.rs");
+        include!("messaging.v1.tonic.rs");
+    }
+}
 pub mod notifications {
     pub mod v1 {
         include!("notifications.v1.rs");

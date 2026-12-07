@@ -21,7 +21,7 @@ flowchart LR
   Browser -->|HTTPS| CloudFront
   CloudFront --> Frontend["frontend<br>Next.js（画面 + API route）"]
   Frontend -->|gRPC| Monolith["monolith<br>Hanami（slice ごとの gRPC サービス）"]
-  Frontend -->|media・クチコミ・通知の gRPC| Server["server<br>Rust（media・review・notifications の gRPC）"]
+  Frontend -->|media・クチコミ・通知・メッセージの gRPC| Server["server<br>Rust（media・review・notifications・messaging の gRPC）"]
   Monolith --> DB[(PostgreSQL<br>slice ごとの schema)]
   Server --> DB
   Frontend --> Cognito[Cognito]
@@ -30,6 +30,7 @@ flowchart LR
   Server --> S3
   Browser -->|署名付き URL で直接| S3
   Monolith -->|Web Push| PushService[ブラウザの push サービス]
+  Server -->|Web Push| PushService
 ```
 
 - frontend は画面と API route を持つ。
@@ -39,11 +40,12 @@ flowchart LR
   - slice ごとに proto のパッケージを持つ
   - アプリのテーブルは slice ごとの schema に置く
     - feed と discovery はテーブルを持たず、schema も作らない
-- server は media・review・notifications の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService`）を Rust で提供する。
+- server は media・review・notifications・messaging の gRPC サービス（`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService`・`messaging.v1.MessagingService`）を Rust で提供する。
   - frontend の `SERVER_SERVICES` に `media` があるときは、media のアップロード URL と配信 URL を server が発行し、無いときは monolith が発行する。
   - frontend の `SERVER_SERVICES` に `review` があるときは、クチコミの RPC を server が処理し、無いときは monolith が処理する。
   - frontend の `SERVER_SERVICES` に `notifications` があるときは、通知の RPC を server が処理し、無いときは monolith が処理する。
-  - server と monolith の media・review・notifications の slice は、同じ `media`・`review`・`notifications` の schema の行を読み書きする。
+  - frontend の `SERVER_SERVICES` に `messaging` があるときは、メッセージの RPC を server が処理し、無いときは monolith が処理する。
+  - server と monolith の media・review・notifications・messaging の slice は、同じ `media`・`review`・`notifications`・`messaging` の schema の行を読み書きする。
   - クチコミが頼る identity・profile・social・media の判定は、server の中の use case として持つ。
 - monolith の post・profile・review の各 slice とアカウントの削除処理は、同じプロセス内で media slice を呼ぶ。
 - slice 間の連携は同じプロセス内の呼び出しで行う。

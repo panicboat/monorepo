@@ -2,14 +2,14 @@
 
 ## What
 
-`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService` を提供する Rust の gRPC サーバー。
-利用者から見た挙動は monolith の media・review・notifications の slice と同じで、`media`・`review`・`notifications` の schema の表と S3 バケットを共有する。
-`media`・`review`・`notifications` の表には書き込み、`identity`・`profile`・`social`・`post` の表は読むだけ。
+`media.v1.MediaService`・`review.v1.ReviewService`・`notifications.v1.NotificationService`・`messaging.v1.MessagingService` を提供する Rust の gRPC サーバー。
+利用者から見た挙動は monolith の media・review・notifications・messaging の slice と同じで、`media`・`review`・`notifications`・`messaging` の schema の表と S3 バケットを共有する。
+`media`・`review`・`notifications`・`messaging` の表には書き込み、`identity`・`profile`・`social`・`post` の表は読むだけ。
 
-- monolith も media・review・notifications の slice を持つ。
+- monolith も media・review・notifications・messaging の slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。
-  - Web Push は monolith の notifications slice が送る。
-    - このサーバーは Web Push を送る use case（`SendPush`）を持つが、どの RPC からも呼ばない。
+  - Web Push は、メッセージの送信をこのサーバーが処理するときだけ、このサーバーが送る。
+    - ほかの通知の Web Push は monolith の notifications slice が送る。
 - frontend は `SERVER_URL` にこのサーバーの URL を、`SERVER_SERVICES` にこのサーバーへ向ける service をカンマ区切りで指定する。
   - `SERVER_SERVICES` に書いた service の client はこのサーバーに向き、書かない service は monolith に向く。
   - service 名は proto の package 名（`media`・`review` など）。
@@ -19,7 +19,7 @@
 - DB の migration はこのサーバーが持たない。
   - 表は monolith（Hanami）が作る。
 
-機能の仕様は [メディア](../docs/features/media.md)・[クチコミ](../docs/features/reviews.md)・[通知](../docs/features/notifications.md) にある。
+機能の仕様は [メディア](../docs/features/media.md)・[クチコミ](../docs/features/reviews.md)・[通知](../docs/features/notifications.md)・[メッセージ](../docs/features/messages.md) にある。
 
 ## Why
 
@@ -100,7 +100,7 @@ crate ごとの依存の規則と分けた理由は [Dystopia Rust Monolith Arch
   - クチコミの presenter は、profile の `ProfileSummaryPresenter` を呼ぶ。
 - `composition` のドメインごとのファイルは、そのドメインの use case をまとめた構造体を返す。
   - 別のドメインの use case が要るドメインは、その構造体を引数で受け取る。
-  - `composition::server` が、identity → media → profile → social → review → notifications の順に組み立て、service を登録する。
+  - `composition::server` が、identity → media → profile → social → review → notifications → messaging の順に組み立て、service を登録する。
 
 ```mermaid
 flowchart LR
@@ -111,6 +111,9 @@ flowchart LR
   social --> profile
   profile --> media
   notifications --> profile
+  messaging --> profile
+  messaging --> social
+  messaging --> notifications
 ```
 
 - 矢印は、use case を呼ぶ向きを表す。
@@ -233,7 +236,7 @@ monolith の migration を済ませた `monolith_test` に接続するので、�
 接続先は `TEST_DATABASE_URL` で変えられる。
 
 proto から Rust のコードを生成するには、`bin/codegen` を実行する。
-`proto/dystopia` の media・review・profile・notifications から `crates/presentation/src/grpc/stub` に出力する。
+`proto/dystopia` の media・review・profile・notifications・messaging から `crates/presentation/src/grpc/stub` に出力する。
 buf が必要で、生成したコードは commit する。
 
 ```bash
@@ -245,7 +248,7 @@ buf が必要で、生成したコードは commit する。
 
 - 各 crate の `tests/integration/` に、`src` と同じ並びで置く。
   - `server` の `tests/integration/` は、`src` と同じ並びにせず、確かめる対象ごとのファイルにする。
-    - `startup.rs`・`review.rs`・`notifications.rs` はバイナリを起動して確かめる。
+    - `startup.rs`・`review.rs`・`notifications.rs`・`messaging.rs` はバイナリを起動して確かめる。
     - `media.rs` と `caller.rs` は、部品を Postgres とともに手で組み合わせて確かめる。
     - `architecture.rs` は、crate の依存とソースの規則を確かめる。
     - `support.rs` は、バイナリを起動する部品を持つ。
