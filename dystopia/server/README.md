@@ -9,7 +9,7 @@
 - monolith も media・review・notifications・messaging の slice を持つ。
   - post・profile・review の各 slice とアカウントの削除処理は、同じプロセスの中で media slice を呼ぶ。
   - Web Push は、メッセージの送信をこのサーバーが処理するときだけ、このサーバーが送る。
-    - `SendPush` を呼ぶのは messaging の `SendMessage` だけで、ほかの通知の Web Push は monolith の notifications slice が送る。
+    - ほかの通知の Web Push は monolith の notifications slice が送る。
 - frontend は `SERVER_URL` にこのサーバーの URL を、`SERVER_SERVICES` にこのサーバーへ向ける service をカンマ区切りで指定する。
   - `SERVER_SERVICES` に書いた service の client はこのサーバーに向き、書かない service は monolith に向く。
   - service 名は proto の package 名（`media`・`review` など）。

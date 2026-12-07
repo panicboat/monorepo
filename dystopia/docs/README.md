@@ -30,6 +30,7 @@ flowchart LR
   Server --> S3
   Browser -->|署名付き URL で直接| S3
   Monolith -->|Web Push| PushService[ブラウザの push サービス]
+  Server -->|Web Push| PushService
 ```
 
 - frontend は画面と API route を持つ。

@@ -19,7 +19,7 @@ impl MessagingPresenter {
         pb::Message {
             id: message.id.to_string(),
             thread_id: message.thread_id.to_string(),
-            // FALLBACK: A purged or hidden sender is sent as an empty id, as in Ruby.
+            // FALLBACK: proto3 strings carry no absence, so a purged or hidden sender is an empty id.
             sender_profile_id: sender.map(|sender| sender.to_string()).unwrap_or_default(),
             content: message.content.clone(),
             created_at: Some(protobuf_timestamp(message.created_at)),
