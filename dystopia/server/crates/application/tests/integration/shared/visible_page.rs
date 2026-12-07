@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use application::shared::visible_page::fill;
-use application::shared::{Cursor, Listed, Page, page_limit};
+use application::shared::{Cursor, Listed, Page, limit_within, page_limit};
 use async_trait::async_trait;
 
 fn listed(item: &'static str, cursor: &str) -> Listed<&'static str> {
@@ -28,6 +28,14 @@ fn page_limit_defaults_and_caps() {
     assert_eq!(page_limit(-1), 20);
     assert_eq!(page_limit(51), 50);
     assert_eq!(page_limit(7), 7);
+}
+
+#[test]
+fn limit_within_uses_the_given_default_and_cap() {
+    assert_eq!(limit_within(0, 50, 100), 50);
+    assert_eq!(limit_within(-1, 50, 100), 50);
+    assert_eq!(limit_within(101, 50, 100), 100);
+    assert_eq!(limit_within(7, 50, 100), 7);
 }
 
 #[tokio::test]

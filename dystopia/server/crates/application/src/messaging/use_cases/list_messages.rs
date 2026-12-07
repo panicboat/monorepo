@@ -6,7 +6,7 @@ use domain::profile::values::ProfileId;
 use crate::messaging::ports::{Message, MessagingRepository};
 use crate::profile::use_cases::GetVisibleProfile;
 use crate::shared::visible_page::fill;
-use crate::shared::{Cursor, PortError};
+use crate::shared::{Cursor, PortError, limit_within};
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 100;
@@ -49,7 +49,7 @@ impl ListMessages {
         limit: i32,
         cursor: Option<Cursor>,
     ) -> Result<MessagePage, ListMessagesError> {
-        let limit = message_limit(limit);
+        let limit = limit_within(limit, DEFAULT_LIMIT, MAX_LIMIT);
         let id = ThreadId::parse(thread_id).ok_or(ListMessagesError::ThreadNotFound)?;
         let thread = self
             .messages
@@ -91,12 +91,5 @@ impl ListMessages {
         };
         let visible = self.profiles.call(counterpart).await?.is_some();
         Ok((!visible).then_some(counterpart))
-    }
-}
-
-fn message_limit(raw: i32) -> u32 {
-    match u32::try_from(raw) {
-        Ok(0) | Err(_) => DEFAULT_LIMIT,
-        Ok(limit) => limit.min(MAX_LIMIT),
     }
 }

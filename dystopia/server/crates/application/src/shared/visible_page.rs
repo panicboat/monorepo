@@ -23,9 +23,13 @@ impl<T> Page<T> {
 }
 
 pub fn page_limit(raw: i32) -> u32 {
+    limit_within(raw, DEFAULT_LIMIT, MAX_LIMIT)
+}
+
+pub fn limit_within(raw: i32, default: u32, max: u32) -> u32 {
     match u32::try_from(raw) {
-        Ok(0) | Err(_) => DEFAULT_LIMIT,
-        Ok(limit) => limit.min(MAX_LIMIT),
+        Ok(0) | Err(_) => default,
+        Ok(limit) => limit.min(max),
     }
 }
 
