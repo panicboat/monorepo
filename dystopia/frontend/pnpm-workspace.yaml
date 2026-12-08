@@ -4,12 +4,12 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 overrides:
-  '@typescript-eslint/eslint-plugin': ^8.74.0
-  '@typescript-eslint/parser': ^8.74.0
-  '@typescript-eslint/utils': ^8.74.0
-  '@typescript-eslint/type-utils': ^8.74.0
-  '@typescript-eslint/types': ^8.74.0
-  '@typescript-eslint/typescript-estree': ^8.74.0
-  '@typescript-eslint/scope-manager': ^8.74.0
-  '@typescript-eslint/visitor-keys': ^8.74.0
-  typescript-eslint: ^8.74.0
+  '@typescript-eslint/eslint-plugin': ^8.75.0
+  '@typescript-eslint/parser': ^8.75.0
+  '@typescript-eslint/utils': ^8.75.0
+  '@typescript-eslint/type-utils': ^8.75.0
+  '@typescript-eslint/types': ^8.75.0
+  '@typescript-eslint/typescript-estree': ^8.75.0
+  '@typescript-eslint/scope-manager': ^8.75.0
+  '@typescript-eslint/visitor-keys': ^8.75.0
+  typescript-eslint: ^8.75.0
