@@ -37,7 +37,7 @@ impl GetUnreadCount {
         let listed = self.visible.call(&unread).await?;
         let blocked = self.blocked.call(profile).await?;
         let count = listed.difference(&blocked).count();
-        // SILENT: saturates, as a profile cannot have i32::MAX visitors.
+        // FALLBACK: saturates at i32::MAX, as a profile cannot have that many visitors.
         Ok(i32::try_from(count).unwrap_or(i32::MAX))
     }
 }
