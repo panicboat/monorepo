@@ -1,4 +1,5 @@
 mod connect;
+mod footprints;
 mod identity;
 mod media;
 mod messaging;
