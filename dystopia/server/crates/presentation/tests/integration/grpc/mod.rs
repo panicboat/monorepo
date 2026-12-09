@@ -1,3 +1,4 @@
+mod footprints;
 mod media;
 mod messaging;
 mod notifications;

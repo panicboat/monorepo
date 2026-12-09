@@ -23,7 +23,7 @@ pub struct NotificationsUseCases {
     pub get_unread_count: Arc<GetUnreadCount>,
     pub mark_read: MarkRead,
     pub mark_all_read: MarkAllRead,
-    pub get_preferences: GetPreferences,
+    pub get_preferences: Arc<GetPreferences>,
     pub update_preferences: UpdatePreferences,
     pub get_push_config: GetPushConfig,
     pub register_push_subscription: RegisterPushSubscription,
@@ -43,13 +43,14 @@ pub fn use_cases(
     let preferences = Arc::new(PgPreferenceRepository::new(pool.clone()));
     let subscriptions = Arc::new(PgPushSubscriptionRepository::new(pool.clone()));
     let clock = Arc::new(SystemClock);
+    let get_preferences = Arc::new(GetPreferences::new(preferences.clone()));
     let unread = Arc::new(GetUnreadCount::new(
         notifications.clone(),
         profile.list_visible_profile_ids.clone(),
     ));
     let send_push = Arc::new(SendPush::new(
         sender.clone(),
-        Arc::new(GetPreferences::new(preferences.clone())),
+        get_preferences.clone(),
         profile.get_visible_profile.clone(),
         profile.list_account_visible_profile_ids.clone(),
         subscriptions.clone(),
@@ -64,7 +65,7 @@ pub fn use_cases(
         get_unread_count: unread,
         mark_read: MarkRead::new(notifications.clone(), clock.clone()),
         mark_all_read: MarkAllRead::new(notifications, clock.clone()),
-        get_preferences: GetPreferences::new(preferences.clone()),
+        get_preferences,
         update_preferences: UpdatePreferences::new(preferences, clock.clone()),
         get_push_config: GetPushConfig::new(sender),
         register_push_subscription: RegisterPushSubscription::new(subscriptions.clone(), clock),

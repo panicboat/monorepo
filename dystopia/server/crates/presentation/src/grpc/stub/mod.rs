@@ -1,3 +1,9 @@
+pub mod footprints {
+    pub mod v1 {
+        include!("footprints.v1.rs");
+        include!("footprints.v1.tonic.rs");
+    }
+}
 pub mod media {
     pub mod v1 {
         include!("media.v1.rs");

@@ -3,4 +3,4 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-buf generate ../../proto/dystopia --template buf.gen.yaml --path ../../proto/dystopia/media --path ../../proto/dystopia/review --path ../../proto/dystopia/profile --path ../../proto/dystopia/notifications --path ../../proto/dystopia/messaging
+buf generate ../../proto/dystopia --template buf.gen.yaml --path ../../proto/dystopia/media --path ../../proto/dystopia/review --path ../../proto/dystopia/profile --path ../../proto/dystopia/notifications --path ../../proto/dystopia/messaging --path ../../proto/dystopia/footprints

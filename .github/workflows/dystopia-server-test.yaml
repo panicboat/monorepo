@@ -5,6 +5,7 @@ on:
     paths:
       - 'dystopia/server/**'
       - 'dystopia/monolith/config/db/migrate/**'
+      - 'proto/dystopia/footprints/**'
       - 'proto/dystopia/media/**'
       - 'proto/dystopia/messaging/**'
       - 'proto/dystopia/notifications/**'
