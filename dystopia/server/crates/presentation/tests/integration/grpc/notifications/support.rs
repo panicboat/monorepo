@@ -197,7 +197,7 @@ impl NotificationHarness {
             unread,
             MarkRead::new(self.notifications.clone(), clock.clone()),
             MarkAllRead::new(self.notifications.clone(), clock.clone()),
-            GetPreferences::new(self.preferences.clone()),
+            Arc::new(GetPreferences::new(self.preferences.clone())),
             UpdatePreferences::new(self.preferences.clone(), clock.clone()),
             GetPushConfig::new(self.sender.clone()),
             RegisterPushSubscription::new(self.subscriptions.clone(), clock),

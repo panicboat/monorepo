@@ -1,3 +1,4 @@
+pub mod footprints;
 pub mod media;
 pub mod messaging;
 pub mod notifications;
