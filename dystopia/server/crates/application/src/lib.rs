@@ -1,3 +1,4 @@
+pub mod footprints;
 pub mod identity;
 pub mod media;
 pub mod messaging;

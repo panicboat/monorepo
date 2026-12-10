@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use application::footprints::ports::Visit;
 use application::messaging::ports::{Message, Thread};
 use application::notifications::ports::Notification;
 use chrono::{DateTime, Utc};
@@ -56,6 +57,7 @@ pub struct Cleanup {
     notification_profile_ids: Mutex<Vec<Uuid>>,
     messaging_profile_ids: Mutex<Vec<Uuid>>,
     messaging_thread_ids: Mutex<Vec<Uuid>>,
+    footprints_profile_ids: Mutex<Vec<Uuid>>,
 }
 
 impl Cleanup {
@@ -87,6 +89,10 @@ impl Cleanup {
 
     pub fn track_messaging_profile(&self, id: Uuid) {
         self.messaging_profile_ids.lock().unwrap().push(id);
+    }
+
+    pub fn track_footprints_profile(&self, id: Uuid) {
+        self.footprints_profile_ids.lock().unwrap().push(id);
     }
 
     pub async fn insert_thread(&self, pool: &PgPool, thread: &Thread) {
@@ -151,6 +157,41 @@ impl Cleanup {
         .execute(pool)
         .await
         .expect("a read state is inserted");
+    }
+
+    pub async fn insert_visit(&self, pool: &PgPool, visit: &Visit) {
+        self.track_footprints_profile(visit.visitor.as_uuid());
+        self.track_footprints_profile(visit.visited.as_uuid());
+        sqlx::query(
+            "INSERT INTO footprints.visits \
+             (id, visitor_profile_id, visited_profile_id, last_visited_at, visit_count) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(visit.id.as_uuid())
+        .bind(visit.visitor.as_uuid())
+        .bind(visit.visited.as_uuid())
+        .bind(visit.last_visited_at)
+        .bind(visit.visit_count)
+        .execute(pool)
+        .await
+        .expect("a visit is inserted");
+    }
+
+    pub async fn insert_footprint_read_state(
+        &self,
+        pool: &PgPool,
+        profile: ProfileId,
+        last_read_visit_at: DateTime<Utc>,
+    ) {
+        self.track_footprints_profile(profile.as_uuid());
+        sqlx::query(
+            "INSERT INTO footprints.read_states (profile_id, last_read_visit_at) VALUES ($1, $2)",
+        )
+        .bind(profile.as_uuid())
+        .bind(last_read_visit_at)
+        .execute(pool)
+        .await
+        .expect("a footprint read state is inserted");
     }
 
     pub async fn insert_block(&self, pool: &PgPool, blocker_id: Uuid, blocked_id: Uuid) {
@@ -469,6 +510,7 @@ struct TrackedRows {
     notification_profile_ids: Vec<Uuid>,
     messaging_profile_ids: Vec<Uuid>,
     messaging_thread_ids: Vec<Uuid>,
+    footprints_profile_ids: Vec<Uuid>,
 }
 
 async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
@@ -482,6 +524,7 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
         notification_profile_ids,
         messaging_profile_ids,
         messaging_thread_ids,
+        footprints_profile_ids,
     } = rows;
     let mut connection = PgConnection::connect(&database_url()).await?;
     sqlx::query("DELETE FROM post.posts WHERE id = ANY($1)")
@@ -544,6 +587,17 @@ async fn remove_rows(rows: TrackedRows) -> sqlx::Result<()> {
     .execute(&mut connection)
     .await?;
     sqlx::query(
+        "DELETE FROM footprints.visits \
+         WHERE visitor_profile_id = ANY($1) OR visited_profile_id = ANY($1)",
+    )
+    .bind(&footprints_profile_ids)
+    .execute(&mut connection)
+    .await?;
+    sqlx::query("DELETE FROM footprints.read_states WHERE profile_id = ANY($1)")
+        .bind(&footprints_profile_ids)
+        .execute(&mut connection)
+        .await?;
+    sqlx::query(
         "DELETE FROM media.files WHERE id = ANY($1) OR owner_account_id = ANY($2) \
          OR uploader_profile_id IN (SELECT id FROM profile.profiles WHERE account_id = ANY($2))",
     )
@@ -583,6 +637,9 @@ impl Drop for Cleanup {
             ),
             messaging_profile_ids: std::mem::take(&mut *self.messaging_profile_ids.lock().unwrap()),
             messaging_thread_ids: std::mem::take(&mut *self.messaging_thread_ids.lock().unwrap()),
+            footprints_profile_ids: std::mem::take(
+                &mut *self.footprints_profile_ids.lock().unwrap(),
+            ),
         };
         // A pool belongs to the test's runtime, so a thread with its own runtime and connection removes the rows.
         let outcome = std::thread::spawn(move || {
