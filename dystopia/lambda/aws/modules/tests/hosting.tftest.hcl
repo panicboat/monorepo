@@ -155,8 +155,8 @@ run "rust_server_settings" {
   }
 
   assert {
-    condition     = aws_lambda_function.app.environment[0].variables["SERVER_SERVICES"] == "media,review,notifications,messaging"
-    error_message = "The frontend must send media, review, notifications and messaging to the Rust server."
+    condition     = aws_lambda_function.app.environment[0].variables["SERVER_SERVICES"] == "media,review,notifications,messaging,footprints"
+    error_message = "The frontend must send media, review, notifications, messaging and footprints to the Rust server."
   }
 
   assert {

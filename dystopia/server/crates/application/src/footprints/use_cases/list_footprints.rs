@@ -81,6 +81,7 @@ impl ListFootprints {
         let footprints = page
             .items
             .into_iter()
+            // SILENT: a visitor hidden after the visibility check has no summary, so the row is left out rather than sent without a visitor.
             .filter_map(|visit| {
                 let visitor = summaries.get(&visit.visitor)?.clone();
                 Some(FootprintView {
