@@ -529,7 +529,7 @@ GEM
       opentelemetry-api (~> 1.0)
     opentelemetry-registry (0.6.3)
       opentelemetry-api (~> 1.1)
-    opentelemetry-sdk (1.13.1)
+    opentelemetry-sdk (1.14.0)
       logger
       opentelemetry-api (~> 1.1)
       opentelemetry-common (~> 0.20)
@@ -690,7 +690,7 @@ DEPENDENCIES
   hanami-webconsole (~> 3.0, >= 3.0.1)
   opentelemetry-exporter-otlp (~> 0.37, >= 0.37.1)
   opentelemetry-instrumentation-all (~> 0.103)
-  opentelemetry-sdk (~> 1.13, >= 1.13.1)
+  opentelemetry-sdk (~> 1.14)
   pg
   puma
   rack-test
