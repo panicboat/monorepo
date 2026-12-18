@@ -33,6 +33,6 @@ testing = { path = "crates/testing" }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread"] }
 tonic = "0.14.11"
-tonic-prost = "0.14.10"
+tonic-prost = "0.14.11"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4", "v7"] }
