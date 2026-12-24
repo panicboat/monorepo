@@ -668,7 +668,7 @@ PLATFORMS
 
 DEPENDENCIES
   aws-sdk-cognitoidentityprovider (~> 1.172)
-  aws-sdk-s3 (~> 1.249)
+  aws-sdk-s3 (~> 1.250)
   capybara
   database_cleaner-sequel
   dotenv
