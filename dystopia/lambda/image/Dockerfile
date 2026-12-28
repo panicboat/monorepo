@@ -13,7 +13,7 @@ COPY frontend/ .
 RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
-FROM ruby:4.0.10-slim AS monolith-builder
+FROM ruby:4.1.0-slim AS monolith-builder
 # libssl-dev lets bundler build the openssl gem when the lockfile pins a version this Ruby does not bundle.
 RUN apt-get update -qq && \
     apt-get install -y --no-install-recommends build-essential libpq-dev git libyaml-dev libssl-dev
@@ -32,7 +32,7 @@ WORKDIR /app/server
 COPY server/ .
 RUN cargo build --release --locked
 
-FROM ruby:4.0.10-slim AS runner
+FROM ruby:4.1.0-slim AS runner
 RUN apt-get update -qq && \
     apt-get install -y --no-install-recommends libpq5 postgresql-client-17 libstdc++6 libatomic1 && \
     rm -rf /var/lib/apt/lists/*
