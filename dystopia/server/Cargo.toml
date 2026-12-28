@@ -8,7 +8,7 @@ edition = "2024"
 
 [workspace.dependencies]
 application = { path = "crates/application" }
-async-trait = "0.1.92"
+async-trait = "0.1.95"
 aws-config = "1.13.4"
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }
 aws-sdk-s3 = "1.162.0"
