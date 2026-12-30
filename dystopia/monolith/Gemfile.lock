@@ -17,11 +17,11 @@ GEM
     addressable (2.8.8)
       public_suffix (>= 2.0.2, < 8.0)
     aws-eventstream (1.4.1)
-    aws-partitions (1.1327.0)
+    aws-partitions (1.1330.0)
     aws-sdk-cognitoidentityprovider (1.173.0)
       aws-sdk-core (~> 3, >= 3.278.0)
       aws-sigv4 (~> 1.5)
-    aws-sdk-core (3.278.1)
+    aws-sdk-core (3.279.0)
       aws-eventstream (~> 1, >= 1.4.1)
       aws-partitions (~> 1, >= 1.992.0)
       aws-sigv4 (~> 1.9)
@@ -30,11 +30,11 @@ GEM
       jmespath (~> 1, >= 1.6.1)
       logger
       rexml (~> 3.4, >= 3.4.2)
-    aws-sdk-kms (1.149.0)
-      aws-sdk-core (~> 3, >= 3.278.0)
+    aws-sdk-kms (1.150.0)
+      aws-sdk-core (~> 3, >= 3.279.0)
       aws-sigv4 (~> 1.5)
-    aws-sdk-s3 (1.250.0)
-      aws-sdk-core (~> 3, >= 3.278.0)
+    aws-sdk-s3 (1.251.0)
+      aws-sdk-core (~> 3, >= 3.279.0)
       aws-sdk-kms (~> 1)
       aws-sigv4 (~> 1.5)
     aws-sigv4 (1.12.1)
@@ -574,7 +574,7 @@ GEM
     regexp_parser (2.11.3)
     reline (0.6.3)
       io-console (~> 0.5)
-    rexml (3.5.2)
+    rexml (3.5.3)
     rom (5.4.3)
       rom-changeset (~> 5.4)
       rom-core (~> 5.4)
@@ -662,7 +662,7 @@ PLATFORMS
 
 DEPENDENCIES
   aws-sdk-cognitoidentityprovider (~> 1.173)
-  aws-sdk-s3 (~> 1.250)
+  aws-sdk-s3 (~> 1.251)
   capybara
   database_cleaner-sequel
   dotenv
