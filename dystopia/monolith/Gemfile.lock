@@ -249,7 +249,7 @@ GEM
       hanami-utils (~> 3.0.0.rc)
       rack (>= 2.2.16)
       zeitwerk (~> 2.6)
-    hanami-assets (3.0.0)
+    hanami-assets (3.1.0)
       zeitwerk (~> 2.6)
     hanami-cli (3.0.0)
       bundler (>= 2.1)
@@ -646,7 +646,7 @@ GEM
       openssl (>= 3.0)
     xpath (3.2.0)
       nokogiri (~> 1.8)
-    zeitwerk (2.8.3)
+    zeitwerk (2.8.4)
 
 PLATFORMS
   aarch64-linux-gnu
@@ -675,7 +675,7 @@ DEPENDENCIES
   gruf
   hanami (~> 3.0, >= 3.0.3)
   hanami-action (~> 3.0, >= 3.0.3)
-  hanami-assets (~> 3.0)
+  hanami-assets (~> 3.1)
   hanami-db (~> 3.1)
   hanami-reloader (~> 3.0)
   hanami-router (~> 3.0, >= 3.0.2)
