@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "esbuild": "^0.28.2",
-    "hanami-assets": "^3.0.0"
+    "hanami-assets": "^3.1.0"
   }
 }
